@@ -167,6 +167,88 @@ The main goal: never wake up from ordinary talk, TV or music.
 - The wake word model is a one-time ~40-80 MB download inside the app.
 - Android Auto and watches don't let other assistants replace Google there.
 
+## JASPER voice on the Pi (spec, Proposed)
+
+Talk to the Pi hands-free: "Hey Jasper, what's next" and it answers out loud. It's part of JASPER, not
+Field Station: a program of its own, `python3 -m jasper voice`, next to the node, running at every login.
+
+### How it works
+
+1. **Listens for "Hey Jasper"** with the Vosk small model already on the Pi
+   (`~/models/vosk-model-small-en-us-0.15`), in grammar mode. Same rules as the phone: "hey jasper" or
+   "okay jasper", first thing said, both words above the Sensitivity setting, not while JASPER is talking,
+   3 seconds between wakes.
+2. **Hears the command in the same breath.** On the Pi, JASPER owns the whole sound stream, so
+   "Hey Jasper, what's next" works without a pause. The words after "jasper" go to a second, free-speech
+   Vosk recognizer. If you do pause, a short beep says it's listening, and it waits up to 5 seconds.
+3. **Runs the engine** on the FieldNotes folder, same as the node.
+4. **Speaks the reply** with Piper (offline, natural voices). If Piper isn't ready, espeak-ng.
+   Nothing heard after a wake: a low beep, nothing saved.
+
+### Setup on the Pi
+
+- One line, once: `cd ~/jasper && python3 -m jasper voice setup`. It checks
+  the mic, the Vosk model and the speaker, downloads Piper (from its GitHub releases) and the first voice,
+  says "JASPER is ready", and installs the `jasper-voice` login service. It prints what it did and what's
+  missing. Nothing else to type.
+- Updates: at each start, `jasper-voice` pulls the newest JASPER into `~/jasper` (skipped when offline),
+  and restarts itself when its code changes, like the node. So a reboot is the whole update.
+- Mic: the first USB mic (skips the keyboard dongle, same as Field Station). Picking the best of the two
+  mics is the voice spike, field-station #17, later.
+- Speaker: the Pi's default sound output (the USB audio adapter or HDMI).
+- **Sharing the mic with Field Station.** Only one program can hold a USB mic at a time. Setup adds a
+  shared mic device to the Pi's sound settings and JASPER listens through it. Field Station's VOICE NOTE
+  then needs a one-line change to use the same shared device (done in the Field Station chat). Until
+  then, VOICE NOTE says "no mic" while JASPER listens; "Hey Jasper, note ..." does the same job.
+- "Hey Jasper, stop listening" pauses it for an hour. Rebooting turns it back on.
+
+### Limits to know
+
+- Pi 3B+: the wake listener uses about a third of one CPU core. Piper's voices take about a second to
+  start speaking a short reply. Both to be measured on the real Pi.
+- Phone and Pi both hear "Hey Jasper" when they're in the same room, and both answer. Later the hub
+  decides which one answers.
+
+## Voices (spec, Proposed)
+
+Ten voices to pick from on each device, numbered 1 to 10. Swap by saying **"Hey Jasper, use voice 4"**.
+JASPER answers in the new voice: "This is voice 4."
+
+| Command | Say |
+|---|---|
+| `set_voice` | "use voice 4", "switch to voice 4", "change voice to 4", "voice number 4" |
+| `list_voices` | "list voices", "what voices are there", "which voice is this" |
+| `stop_listening` | "stop listening" (Pi: pause an hour; phone: same as Pause on the notification) |
+
+- The engine works out the number (1 to 10, digits or words) and the device does the swap. Anything
+  else: "Say use voice and a number from 1 to 10."
+- Each device remembers its own choice. "Next voice" and "previous voice" step through them, handy for
+  trying them all.
+
+**On the Pi (Piper voices):** each one downloads the first time it's picked (about 30 to 60 MB, from the
+Piper voice library), then works offline. "Getting voice 4, one moment."
+
+| # | Voice | Sounds like |
+|---|---|---|
+| 1 | alan | British man (the default) |
+| 2 | ryan | American man |
+| 3 | lessac | American woman |
+| 4 | amy | American woman, brighter |
+| 5 | joe | American man, deeper |
+| 6 | kristin | American woman, calm |
+| 7 | northern_english_male | Northern English man |
+| 8 | jenny_dioco | British woman |
+| 9 | cori | British woman, clear |
+| 10 | danny | American man, fastest on the Pi |
+
+Low-quality versions where Piper has them (faster on a Pi 3B+), medium otherwise.
+
+**On the phone (Android voices):** the first ten English voices installed on the phone that work offline,
+in a fixed order. Phone assistant settings list them with a **Try** button next to each. They differ
+from the Pi's ten because each device has its own voices.
+
+Later, optional: the same Piper voices on the phone, so voice 4 sounds the same everywhere.
+
 ## Personal settings (decided Dec 14)
 
 - Runtime settings (personality, nudge rules) live in `FieldNotes/settings/jasper/`, synced by Syncthing like the other Field Station settings. Editable from the phone.
