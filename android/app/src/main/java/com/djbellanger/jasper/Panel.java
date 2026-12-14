@@ -39,7 +39,8 @@ public class Panel extends VoiceInteractionSession {
     private TextToSpeech tts;
     private boolean ttsReady;
     private String ttsPending;   // a reply that came in before text-to-speech finished starting
-    private TextView status, heard, reply;
+    private TextView status, heard, reply, again;
+    private boolean busy;        // listening or speaking: the first button is Stop
 
     Panel(Context c) {
         super(c);
@@ -56,14 +57,14 @@ public class Panel extends VoiceInteractionSession {
             ttsReady = s == TextToSpeech.SUCCESS;
             if (ttsPending != null) {
                 if (ttsReady) tts.speak(ttsPending, TextToSpeech.QUEUE_FLUSH, null, "jasper");
-                else main.postDelayed(autoClose, CLOSE_AFTER_MS);
+                else { busy(false); main.postDelayed(autoClose, CLOSE_AFTER_MS); }
                 ttsPending = null;
             }
         }));
         tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-            @Override public void onStart(String id) { }
-            @Override public void onDone(String id) { main.postDelayed(autoClose, 2500); }
-            @Override public void onError(String id) { main.postDelayed(autoClose, CLOSE_AFTER_MS); }
+            @Override public void onStart(String id) { main.post(() -> busy(true)); }
+            @Override public void onDone(String id) { main.post(() -> busy(false)); main.postDelayed(autoClose, 2500); }
+            @Override public void onError(String id) { main.post(() -> busy(false)); main.postDelayed(autoClose, CLOSE_AFTER_MS); }
         });
     }
 
@@ -112,12 +113,12 @@ public class Panel extends VoiceInteractionSession {
     public View onCreateContentView() {
         FrameLayout root = new FrameLayout(getContext());
         root.setOnClickListener(v -> hide());   // tap outside the panel to close
-        // Keep the card above the gesture bar / navigation buttons
-        root.setPadding(0, 0, 0, dp(48));
+        // Keep the card well above the gesture bar / navigation buttons
+        root.setPadding(0, 0, 0, dp(60));
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             root.setOnApplyWindowInsetsListener((v, insets) -> {
                 android.graphics.Insets i = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime());
-                v.setPadding(i.left, i.top, i.right, i.bottom);
+                v.setPadding(i.left, i.top, i.right, i.bottom + dp(12));
                 return insets;
             });
         }
@@ -158,8 +159,8 @@ public class Panel extends VoiceInteractionSession {
         LinearLayout row = new LinearLayout(getContext());
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(0, dp(18), 0, 0);
-        TextView again = button("Talk again", true);
-        again.setOnClickListener(v -> listen());
+        again = button("Talk again", true);
+        again.setOnClickListener(v -> { if (busy) stop(); else listen(); });
         TextView open = button("Open app", false);
         open.setOnClickListener(v -> {
             Intent i = new Intent(getContext(), MainActivity.class)
@@ -220,6 +221,7 @@ public class Panel extends VoiceInteractionSession {
         main.removeCallbacks(autoClose);
         if (tts != null) tts.stop();
         stopListening();
+        busy(false);
         if (getContext().checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             status.setText("I need the microphone.");
             set(reply, "Open the JASPER app and tap \"Make JASPER your phone's assistant\" once.");
@@ -231,6 +233,7 @@ public class Panel extends VoiceInteractionSession {
             return;
         }
         status.setText("Listening...");
+        busy(true);
         set(heard, "Try \u201cwhat's next\u201d or \u201cnote buy milk\u201d");
         set(reply, "");
         rec.setRecognitionListener(new RecognitionListener() {
@@ -247,12 +250,14 @@ public class Panel extends VoiceInteractionSession {
             @Override public void onResults(Bundle b) {
                 String s = first(b);
                 stopListening();
+                busy(false);
                 if (s == null || s.trim().isEmpty()) { didntCatch(); return; }
                 set(heard, "“" + s + "”");
                 ask(s);
             }
             @Override public void onError(int e) {
                 stopListening();
+                busy(false);
                 didntCatch();
             }
         });
@@ -266,6 +271,27 @@ public class Panel extends VoiceInteractionSession {
     private static String first(Bundle b) {
         ArrayList<String> r = b == null ? null : b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
         return r == null || r.isEmpty() ? null : r.get(0);
+    }
+
+    /** Swaps the first button between Stop (listening or speaking) and Talk again. */
+    private void busy(boolean b) {
+        busy = b;
+        if (again != null) again.setText(b ? "Stop" : "Talk again");
+    }
+
+    /** Stop button: ends listening without acting on anything, or cuts a spoken reply short. */
+    private void stop() {
+        main.removeCallbacks(autoClose);
+        if (rec != null) {
+            stopListening();
+            status.setText("");
+            set(heard, "");
+            set(reply, "Stopped. Tap Talk again.");
+        }
+        ttsPending = null;
+        if (tts != null) tts.stop();
+        busy(false);
+        main.postDelayed(autoClose, CLOSE_AFTER_MS);
     }
 
     private void didntCatch() {
@@ -293,8 +319,10 @@ public class Panel extends VoiceInteractionSession {
         status.setText("");
         set(reply, say);
         if (speakOn(getContext()) && ttsReady) {
+            busy(true);
             tts.speak(say, TextToSpeech.QUEUE_FLUSH, null, "jasper");   // closes 2.5 s after it finishes
         } else if (speakOn(getContext()) && tts != null) {
+            busy(true);
             ttsPending = say;
         } else {
             main.postDelayed(autoClose, CLOSE_AFTER_MS);

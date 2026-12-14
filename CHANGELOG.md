@@ -18,6 +18,7 @@ full release; without one, app builds are test pre-releases.
 - Chat-first design: conversation fills the screen, message box at the bottom with mic and send, quick suggestions on a new chat. A sidebar (tap the menu button or swipe from the left edge) holds New chat, Chat, Hub, Devices, Command center (later) and settings
 - The app stays clear of the status bar, navigation bar and keyboard. Back closes the sidebar, then returns to chat
 - Assistant panel redesigned: a floating rounded card above the gesture bar, with the J mark, what you said, JASPER's answer, and pill buttons (Talk again, Open app, Close). No empty gaps while it listens
+- Assistant panel sits a bit higher above the gesture bar. While it listens or talks, the first button is **Stop**: it stops listening without doing anything, or cuts the spoken answer short
 
 ## Engine v0.3.0 (2026-12-14)
 

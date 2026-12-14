@@ -68,6 +68,17 @@ apps that come with the phone. So the wake word needs our own listener (below).
 | **Jasper anywhere in the sentence** | The listener keeps the last ~8 seconds of sound in memory only. When it hears "Jasper", it works out the whole sentence, so "what's next, Jasper" works too | C |
 | **Phone commands** | To truly replace the built-in assistant: set an alarm, set a timer in the clock app, call or text someone, open an app, turn on the flashlight, play/pause music. Each one is a new allow-list command, done by the phone through Android's standard requests | D |
 
+### Assistant panel layout
+
+- A floating rounded card, 24 dp above the gesture bar or navigation buttons.
+- Header: J mark, JASPER, status on the right ("Listening...", "Thinking...").
+- What was heard, then JASPER's answer.
+- Three pill buttons. The first one changes with what JASPER is doing:
+  - Listening or speaking: **Stop**, **Open app**, **Close**
+  - Otherwise: **Talk again**, **Open app**, **Close**
+- **Stop** while listening ends listening and acts on nothing ("Stopped. Tap Talk again."). Stop while
+  speaking cuts the reply short. Either way the panel stays open and closes itself after 6 seconds.
+
 ### Rules
 
 - **Offline.** The wake word and engine run on the phone. Audio is never saved or sent anywhere. The rolling
