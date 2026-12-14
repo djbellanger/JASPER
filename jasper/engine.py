@@ -50,6 +50,8 @@ COMMANDS = [
     ("music", ["play music", "play", "pause", "pause music", "pause the music", "stop music", "stop the music",
                "resume", "resume music", "unpause", "next song", "next track", "skip", "skip song",
                "skip this song", "previous song", "previous track", "last song", "go back a song"]),
+    ("introduce", ["introduce yourself", "who are you", "what are you", "what's your name", "whats your name",
+                   "what is your name", "what does jasper stand for", "tell me about yourself"]),
     ("help", ["help", "what can you do", "what can i say", "commands"]),
 ]
 
@@ -294,6 +296,10 @@ class Engine:
         else:
             key = "play"
         return Result("music", self.PHONE_ONLY, {"phone": True, "key": key})
+
+    def introduce(self, subject="") -> Result:
+        # Hosts with a screen play the intro animation when they see show: intro
+        return Result("introduce", "I'm JASPER. Just Another Smart Personal Errand Robot.", {"show": "intro"})
 
     def help(self, subject="") -> Result:
         return Result("help", "Try: what's next, read my loops, new problem, quick note, close loop, spin, "

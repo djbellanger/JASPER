@@ -179,6 +179,12 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(key("previous song"), ("music", "previous"))
         self.assertEqual(key("go back a song"), ("music", "previous"))
 
+    def test_introduce(self):
+        for t in ["introduce yourself", "hey jasper introduce yourself", "who are you", "what does jasper stand for"]:
+            r = self.say(t)
+            self.assertEqual((r.action, r.data), ("introduce", {"show": "intro"}), t)
+        self.assertIn("Just Another Smart Personal Errand Robot", r.reply)
+
     def test_nothing_heard(self):
         self.assertEqual(self.say("  jasper ").action, "none")
         self.assertEqual(len(self.files()), 4)

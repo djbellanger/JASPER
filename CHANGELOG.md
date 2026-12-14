@@ -22,6 +22,12 @@ full release; without one, app builds are test pre-releases.
 - Phone commands: "set an alarm for 6:30", "call Sam", "open Spotify", "flashlight on" or off, and "play", "pause", "next song" or "previous song" for whatever music app played last. Calls open the phone app with the number ready; you tap call. JASPER asks to see your contacts the first time you say "call"
 - **Hey Jasper**: say "Hey Jasper" and the panel opens and listens. Turn it on in the sidebar under **Phone assistant**: Off, Always or While charging, with Sensitivity Low, Normal or High. Listens offline, only for "hey Jasper" at the start of what you say, and never keeps audio. A notification shows while it's on, with Pause and Stop. Pauses during calls and while JASPER is talking. The speech model (about 40 MB) downloads once when you first turn it on. A wake with nothing said closes in 4 seconds without speaking, and the screen counts today's wakes so we can tune it
 - **Phone assistant** in the sidebar now opens its own screen
+- Easter egg: "introduce yourself" (or "who are you") plays a full-screen animated introduction of J.A.S.P.E.R. over whatever app is open, or over the chat. Tap to close
+
+## Engine v0.4.1 (2026-12-14)
+
+### Added
+- "introduce yourself", "who are you", "what does Jasper stand for": JASPER introduces itself. Hosts with a screen play the intro animation (`show: intro`)
 
 ## Engine v0.4.0 (2026-12-14)
 

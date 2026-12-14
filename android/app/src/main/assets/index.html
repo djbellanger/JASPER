@@ -269,7 +269,18 @@ window.onAnswer = (json, note) => {
   add({who: "j", text: r.reply || "...", ok: r.ok, note: note || ""});
   if (J.speakOn() && r.reply && !r.quiet) J.say(r.reply);
   render();
+  if (r.data && r.data.show === "intro") showIntro();
 };
+// "introduce yourself": the intro plays over everything, and tells us when it's done
+function showIntro() {
+  closeIntro();
+  const f = document.createElement("iframe");
+  f.id = "intro"; f.src = "intro.html";
+  f.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0;z-index:999;background:#0B1220";
+  document.body.appendChild(f);
+}
+function closeIntro() { const f = $("#intro"); if (f) f.remove() }
+window.addEventListener("message", e => { if (e.data === "jasper-intro-done") closeIntro() });
 window.onReady = json => { try { info = JSON.parse(json) } catch (e) { info = {error: "bad"} } render() };
 window.onVoice = text => {
   listening = false; render();
@@ -348,7 +359,7 @@ document.addEventListener("touchend", e => {
   if (dy < 60 && dx < -60 && isOpen()) closeMenu();
   tx = null;
 }, {passive: true});
-window.nativeBack = () => { if ($("#upd").classList.contains("show")) { upd(""); return true } if (isOpen()) { closeMenu(); return true } if (view !== "chat") { show("chat"); return true } return false };
+window.nativeBack = () => { if ($("#intro")) { closeIntro(); return true } if ($("#upd").classList.contains("show")) { upd(""); return true } if (isOpen()) { closeMenu(); return true } if (view !== "chat") { show("chat"); return true } return false };
 
 // ----- hub
 function renderHub() {

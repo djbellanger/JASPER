@@ -20,6 +20,8 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebView;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -43,6 +45,8 @@ public class Panel extends VoiceInteractionSession {
     private boolean busy;        // listening or speaking: the first button is Stop
     private boolean wake;        // opened by "Hey Jasper": a wake with nothing said closes quietly
     private static final long WAKE_CLOSE_MS = 4000;
+    private FrameLayout frame;   // holds the card, and the intro on top when it plays
+    private WebView intro;       // "introduce yourself": full-screen animation (assets/intro.html)
 
     Panel(Context c) {
         super(c);
@@ -66,7 +70,13 @@ public class Panel extends VoiceInteractionSession {
         }));
         tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
             @Override public void onStart(String id) { Wake.talking(); main.post(() -> busy(true)); }
-            @Override public void onDone(String id) { Wake.doneTalking(); main.post(() -> busy(false)); main.postDelayed(autoClose, 2500); }
+            @Override public void onDone(String id) {
+                Wake.doneTalking();
+                main.post(() -> {
+                    busy(false);
+                    if (intro == null) main.postDelayed(autoClose, 2500);   // the intro closes itself
+                });
+            }
             @Override public void onError(String id) { Wake.doneTalking(); main.post(() -> busy(false)); main.postDelayed(autoClose, CLOSE_AFTER_MS); }
             @Override public void onStop(String id, boolean interrupted) { Wake.doneTalking(); }
         });
@@ -194,7 +204,10 @@ public class Panel extends VoiceInteractionSession {
                 FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
         lp.setMargins(dp(12), 0, dp(12), dp(12));
         root.addView(panel, lp);
-        return root;
+        frame = new FrameLayout(getContext());
+        frame.addView(root, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+        return frame;
     }
 
     @Override
@@ -214,6 +227,7 @@ public class Panel extends VoiceInteractionSession {
         if (tts != null) tts.stop();
         Wake.doneTalking();
         Wake.held = false;
+        hideIntro();
         super.onHide();
     }
 
@@ -289,6 +303,29 @@ public class Panel extends VoiceInteractionSession {
         return r == null || r.isEmpty() ? null : r.get(0);
     }
 
+    /** Plays the intro over the whole screen. It calls Intro.done() when it ends or is tapped. */
+    private void showIntro() {
+        hideIntro();
+        if (frame == null) return;
+        intro = new WebView(getContext());
+        intro.setBackgroundColor(Look.BG);
+        intro.getSettings().setJavaScriptEnabled(true);
+        intro.addJavascriptInterface(new Object() {
+            @JavascriptInterface public void done() { main.post(Panel.this::hide); }
+        }, "Intro");
+        intro.loadUrl("file:///android_asset/intro.html");
+        frame.addView(intro, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+        main.postDelayed(autoClose, 15000);   // in case the page never says it's done
+    }
+
+    private void hideIntro() {
+        if (intro == null) return;
+        if (frame != null) frame.removeView(intro);
+        intro.destroy();
+        intro = null;
+    }
+
     /** Swaps the first button between Stop (listening or speaking) and Talk again. */
     private void busy(boolean b) {
         busy = b;
@@ -336,13 +373,15 @@ public class Panel extends VoiceInteractionSession {
 
     private void answer(String json) {
         String say = "Something went wrong.";
-        boolean leave = false, quiet = false;
+        boolean leave = false, quiet = false, showIntro = false;
         try {
             JSONObject r = new JSONObject(json);
             Actions.run(getContext(), r, this::startAssistantActivity);   // phone commands rewrite the reply
             say = r.optString("reply", say);
             leave = r.optBoolean("leave");
             quiet = r.optBoolean("quiet");
+            JSONObject d = r.optJSONObject("data");
+            showIntro = d != null && "intro".equals(d.optString("show"));
         } catch (Exception ignored) { }
         if (leave) {   // another app opened (phone app, an app by name): get out of its way
             hide();
@@ -350,6 +389,11 @@ public class Panel extends VoiceInteractionSession {
         }
         status.setText("");
         set(reply, say);
+        if (showIntro) {   // the intro closes the panel itself; speak over it if Speak replies is on
+            showIntro();
+            if (speakOn(getContext()) && ttsReady) tts.speak(say, TextToSpeech.QUEUE_FLUSH, null, "jasper");
+            return;
+        }
         if (quiet) {   // music: show it, don't talk over it
             main.postDelayed(autoClose, 3000);
         } else if (speakOn(getContext()) && ttsReady) {

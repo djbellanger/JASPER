@@ -167,6 +167,21 @@ The main goal: never wake up from ordinary talk, TV or music.
 - The wake word model is a one-time ~40-80 MB download inside the app.
 - Android Auto and watches don't let other assistants replace Google there.
 
+## Introduce yourself (easter egg, decided Dec 14)
+
+"Hey Jasper, introduce yourself" (also "who are you", "what does Jasper stand for") plays a full-screen
+animated introduction on the device that heard it, if it has a screen, over whatever app is open.
+
+- Engine: action `introduce`, reply "I'm JASPER. Just Another Smart Personal Errand Robot.",
+  data `{"show": "intro"}`. Any host with a screen shows the intro when it sees `show: intro`; hosts
+  without one just say or show the reply.
+- The animation (`android/app/src/main/assets/intro.html`, one file used by the app and the panel):
+  the J mark draws itself, J.A.S.P.E.R. drops in letter by letter, then each letter grows into its word,
+  one line each: Just, Another, Smart, Personal, Errand, Robot. Then "At your service." About 9 seconds,
+  in JASPER's colors. The reply is spoken over it when Speak replies is on. Tap anywhere to close early.
+- A spot is kept in the animation for the mascot, once it's designed.
+- Pi: Field Station owns the Pi's screen, so it shows the intro there (Field Station chat, later).
+
 ## JASPER voice on the Pi (spec, Proposed)
 
 Talk to the Pi hands-free: "Hey Jasper, what's next" and it answers out loud. It's part of JASPER, not

@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>JASPER</title>
+<!-- "Introduce yourself": full-screen intro, about 9 seconds. Used by the app (in a frame over the chat) and by
+     the assistant panel (over any app). Tap anywhere to close. Spec: docs/DESIGN.md, "Introduce yourself". -->
+<style>
+:root{--bg:#0B1220;--panel:#121C2E;--ink:#E6F1FF;--mid:#8FB3D9;--line:#2A3B55;--accent:#4FD1FF}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,Roboto,sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none}
+body{display:flex;align-items:center;justify-content:center;animation:in .4s ease-out both}
+body.out{animation:out .6s ease-in both}
+@keyframes in{from{opacity:0}to{opacity:1}}
+@keyframes out{to{opacity:0}}
+
+/* faint grid and a slow scan line, for a bit of machine feel */
+.grid{position:fixed;inset:0;background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:6vmin 6vmin;opacity:.18;mask-image:radial-gradient(circle at 50% 45%,#000 20%,transparent 75%);-webkit-mask-image:radial-gradient(circle at 50% 45%,#000 20%,transparent 75%)}
+.scan{position:fixed;left:0;right:0;height:18vmin;background:linear-gradient(transparent,rgba(79,209,255,.07),transparent);animation:scan 3.2s linear .3s infinite;top:-20vmin}
+@keyframes scan{to{top:110%}}
+
+.stage{position:relative;width:min(92vw,560px);display:flex;flex-direction:column;align-items:center}
+
+/* 1. the J mark draws itself, then moves up */
+.mark{width:34vmin;height:34vmin;max-width:220px;max-height:220px;animation:markUp .7s cubic-bezier(.6,0,.3,1) 1.7s both}
+.mark .ring{fill:none;stroke:var(--accent);stroke-width:3;stroke-dasharray:170;stroke-dashoffset:170;animation:draw 1.1s ease-out .3s forwards;filter:drop-shadow(0 0 4px rgba(79,209,255,.8))}
+.mark .j{fill:var(--ink);opacity:0;animation:fade .5s ease-out 1.15s forwards}
+@keyframes draw{to{stroke-dashoffset:0}}
+@keyframes fade{to{opacity:1}}
+@keyframes markUp{to{width:18vmin;height:18vmin}}
+
+/* 2. J.A.S.P.E.R. drops in letter by letter */
+.acro{display:flex;justify-content:center;margin-top:4vmin;font:700 clamp(28px,10vmin,64px)/1 ui-monospace,"Roboto Mono",monospace;color:var(--accent);text-shadow:0 0 14px rgba(79,209,255,.55);letter-spacing:.02em;animation:acroOut .4s ease-in 4.1s forwards}
+.acro span{display:inline-block;opacity:0;transform:translateY(-40%) scale(1.4);animation:drop .35s cubic-bezier(.2,1.6,.4,1) forwards}
+.acro .dot{color:var(--mid);text-shadow:none}
+@keyframes drop{to{opacity:1;transform:none}}
+@keyframes acroOut{to{opacity:0;transform:scale(.9);height:0;margin:0}}
+
+/* 3. each letter grows into its word */
+.words{margin-top:2vmin;display:flex;flex-direction:column;gap:1.2vmin;align-self:center}
+.w{display:flex;align-items:baseline;font:600 clamp(22px,7.4vmin,46px)/1.12 system-ui,-apple-system,Roboto,sans-serif;opacity:0;transform:translateX(-6vmin);animation:slide .45s cubic-bezier(.2,.9,.3,1) forwards}
+.w b{display:inline-block;margin-right:.03em;font:700 1.18em/1 ui-monospace,"Roboto Mono",monospace;color:var(--accent);text-shadow:0 0 12px rgba(79,209,255,.6)}
+.w i{font-style:normal;display:inline-block;overflow:hidden;white-space:nowrap;max-width:0;animation:type .6s steps(8,end) forwards}
+@keyframes slide{to{opacity:1;transform:none}}
+@keyframes type{to{max-width:8em}}
+
+/* 4. sign-off */
+.tag{margin-top:5vmin;color:var(--mid);font:500 clamp(15px,4.2vmin,22px)/1.3 ui-monospace,"Roboto Mono",monospace;letter-spacing:.18em;text-transform:uppercase;opacity:0;animation:fade .8s ease-out 7s forwards}
+.tag::after{content:"_";color:var(--accent);animation:blink 1s steps(1) 7.6s infinite}
+@keyframes blink{50%{opacity:0}}
+
+/* The mascot goes here once it's designed: it can take the mark's place or stand beside the words. */
+#mascot{display:none}
+
+.hint{position:fixed;bottom:max(18px,env(safe-area-inset-bottom));left:0;right:0;text-align:center;color:var(--line);font-size:13px;letter-spacing:.1em;opacity:0;animation:fade .6s ease-out 2.5s forwards}
+
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01s!important;animation-delay:0s!important}}
+</style>
+</head>
+<body>
+<div class="grid"></div><div class="scan"></div>
+<div class="stage">
+  <svg class="mark" viewBox="0 0 108 108" aria-hidden="true">
+    <path class="ring" d="M54,27a27,27 0,1 1,0 54a27,27 0,1 1,0 -54z"/>
+    <path class="j" d="M56,38h7v24c0,8 -5,12 -12,12c-6,0 -10,-3 -11,-9l7,-1.5c0.5,3 2,4 4,4c3,0 5,-2 5,-6z"/>
+  </svg>
+  <div id="mascot"></div>
+  <div class="acro" id="acro" aria-label="J.A.S.P.E.R."></div>
+  <div class="words" id="words"></div>
+  <div class="tag">At your service</div>
+</div>
+<div class="hint">TAP TO CLOSE</div>
+<script>
+(() => {
+  const WORDS = ["Just", "Another", "Smart", "Personal", "Errand", "Robot"];
+  const acro = document.getElementById("acro"), words = document.getElementById("words");
+  // J.A.S.P.E.R. from 2.1 s, one letter every 0.25 s
+  WORDS.forEach((w, i) => {
+    const l = document.createElement("span");
+    l.textContent = w[0];
+    l.style.animationDelay = (2.1 + i * 0.25) + "s";
+    acro.appendChild(l);
+    const d = document.createElement("span");
+    d.className = "dot"; d.textContent = ".";
+    d.style.animationDelay = (2.2 + i * 0.25) + "s";
+    acro.appendChild(d);
+  });
+  // then each letter grows into its word, from 4.4 s
+  WORDS.forEach((w, i) => {
+    const row = document.createElement("div");
+    row.className = "w";
+    row.style.animationDelay = (4.4 + i * 0.32) + "s";
+    row.innerHTML = `<b>${w[0]}</b><i>${w.slice(1)}</i>`;
+    row.querySelector("i").style.animationDelay = (4.6 + i * 0.32) + "s";
+    words.appendChild(row);
+  });
+
+  let done = false;
+  function finish() {
+    if (done) return;
+    done = true;
+    document.body.classList.add("out");
+    setTimeout(() => {
+      if (window.parent !== window) window.parent.postMessage("jasper-intro-done", "*");   // the app
+      else if (window.Intro) window.Intro.done();                                          // the panel
+    }, 600);
+  }
+  document.addEventListener("click", finish);
+  setTimeout(finish, 9400);
+})();
+</script>
+</body>
+</html>
