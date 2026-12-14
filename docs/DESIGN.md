@@ -50,6 +50,54 @@ result.data     # structured data the host can show on screen
 - **What the phone adds:** a JASPER tab (type or talk, replies shown and spoken aloud), a JASPER home screen
   tile that goes straight to listening, and `start timer` uses the same alarm as Spin.
 
+## JASPER as the phone's assistant (spec, Dec 14)
+
+**Goal:** JASPER replaces the phone's built-in assistant. Long-press power (or swipe up from a bottom
+corner) opens JASPER over whatever app is on screen, and saying "Jasper" anywhere in a sentence works
+hands-free. No tab or button needed.
+
+### How Android allows it
+
+Android has a setting for this: **Settings > Apps > Default apps > Digital assistant app**. An app is listed
+there when it provides a voice interaction service (Android's assistant API). Choosing JASPER there:
+
+- long-press power, the home button or the corner swipe opens JASPER instead of Google
+- JASPER opens as a panel over the current app, works on the lock screen, and can see what's on screen if
+  you allow it (useful later: "Jasper, save this")
+- Google Assistant / Gemini stop answering those gestures (they can be switched back any time)
+
+What a third-party assistant can't do: use the phone's built-in low-power "Hey Google" chip. That's kept for
+apps that come with the phone. So the wake word needs our own listener (below).
+
+### Parts
+
+| Part | What it does | Stage |
+|---|---|---|
+| Engine | Already inside the app (Chaquopy), same as the Pi | Done |
+| Speaking | Phone text-to-speech, Speak replies ON/OFF | Done |
+| **Assistant panel** | The default-assistant service. Opens a small panel at the bottom: "Listening...", what was heard, the answer, spoken out loud. Closes itself a few seconds later | A |
+| **Wake word** | A listening service with an offline model (Vosk, same choice as the Pi voice spike, field-station #17) that only waits for "Jasper". When it hears it, it opens the assistant panel | B |
+| **Jasper anywhere in the sentence** | The listener keeps the last ~8 seconds of sound in memory only. When it hears "Jasper", it works out the whole sentence, so "what's next, Jasper" works too | C |
+| **Phone commands** | To truly replace the built-in assistant: set an alarm, set a timer in the clock app, call or text someone, open an app, turn on the flashlight, play/pause music. Each one is a new allow-list command, done by the phone through Android's standard requests | D |
+
+### Rules
+
+- **Offline.** The wake word and engine run on the phone. Audio is never saved or sent anywhere. The rolling
+  8 seconds is overwritten in memory.
+- **Visible.** While the wake word is on, Android shows a notification ("JASPER is listening") and the green
+  mic dot. A **Pause listening** button on the notification, and it pauses itself while a call is on.
+- **Allow-list still applies.** Phone commands are new allow-list entries, not open control of the phone.
+  Calling or texting reads back who and what before doing it.
+- **Same everywhere.** The Pi uses the same wake word model and the same "Jasper anywhere" rule, so it
+  behaves the same on both. Laptop and others follow through the hub (stage 2 above).
+
+### Limits to know
+
+- Android requires the listening service to be started from the app once after each phone restart.
+- Battery: an always-on listener costs some battery. To be measured on the real phone in stage B.
+- The wake word model is a one-time ~40-80 MB download inside the app.
+- Android Auto and watches don't let other assistants replace Google there.
+
 ## Personal settings (decided Dec 14)
 
 - Runtime settings (personality, nudge rules) live in `FieldNotes/settings/jasper/`, synced by Syncthing like the other Field Station settings. Editable from the phone.
