@@ -4,8 +4,10 @@ import android.Manifest;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Insets;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -18,6 +20,7 @@ import android.service.voice.VoiceInteractionSession;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -73,21 +76,35 @@ public class Panel extends VoiceInteractionSession {
         TextView t = new TextView(getContext());
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         t.setTextColor(color);
-        t.setTypeface(Typeface.MONOSPACE, bold ? Typeface.BOLD : Typeface.NORMAL);
+        t.setTypeface(Typeface.create("sans-serif", bold ? Typeface.BOLD : Typeface.NORMAL));
+        t.setLineSpacing(0, 1.15f);
         return t;
     }
 
-    private TextView button(String label) {
-        TextView b = text(15, Look.INK, true);
+    /** Sets a line's text and hides it when empty, so the card has no gaps. */
+    private static void set(TextView t, CharSequence s) {
+        t.setText(s);
+        t.setVisibility(s == null || s.length() == 0 ? View.GONE : View.VISIBLE);
+    }
+
+    private static GradientDrawable shape(int fill, int stroke, int strokeW, float radius) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(fill);
+        if (strokeW > 0) g.setStroke(strokeW, stroke);
+        g.setCornerRadius(radius);
+        return g;
+    }
+
+    /** A pill button. main = filled with the accent color. */
+    private TextView button(String label, boolean main) {
+        TextView b = text(15, main ? Look.BG : Look.INK, true);
         b.setText(label);
         b.setGravity(Gravity.CENTER);
-        b.setPadding(dp(8), dp(10), dp(8), dp(10));
-        GradientDrawable g = new GradientDrawable();
-        g.setCornerRadius(dp(10));
-        g.setStroke(dp(2), Look.LINE);
-        b.setBackground(g);
+        b.setMinHeight(dp(46));
+        b.setPadding(dp(10), dp(10), dp(10), dp(10));
+        b.setBackground(main ? shape(Look.ACCENT, 0, 0, dp(23)) : shape(0, Look.LINE, dp(1), dp(23)));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
-        lp.setMargins(dp(4), 0, dp(4), 0);
+        lp.setMargins(dp(5), 0, dp(5), 0);
         b.setLayoutParams(lp);
         return b;
     }
@@ -96,51 +113,75 @@ public class Panel extends VoiceInteractionSession {
     public View onCreateContentView() {
         FrameLayout root = new FrameLayout(getContext());
         root.setOnClickListener(v -> hide());   // tap outside the panel to close
+        // Keep the card above the gesture bar / navigation buttons
+        root.setPadding(0, 0, 0, dp(48));
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            root.setOnApplyWindowInsetsListener((v, insets) -> {
+                Insets i = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime());
+                v.setPadding(i.left, i.top, i.right, i.bottom);
+                return insets;
+            });
+        }
 
+        // A floating card, like the app: rounded, inset from the edges
         LinearLayout panel = new LinearLayout(getContext());
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(18), dp(14), dp(18), dp(18));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Look.BG);
-        bg.setStroke(dp(2), Look.LINE);
-        bg.setCornerRadii(new float[]{dp(22), dp(22), dp(22), dp(22), 0, 0, 0, 0});
-        panel.setBackground(bg);
-        panel.setClickable(true);   // taps on the panel don't close it
+        panel.setPadding(dp(20), dp(16), dp(20), dp(18));
+        panel.setBackground(shape(Look.PANEL, Look.LINE, dp(1), dp(28)));
+        panel.setElevation(dp(12));
+        panel.setClickable(true);   // taps on the card don't close it
         panel.setOnClickListener(v -> main.removeCallbacks(autoClose));
 
-        TextView name = text(13, Look.MID, true);
+        // Header: J mark, name, status on the right
+        LinearLayout head = new LinearLayout(getContext());
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView mark = text(15, Look.INK, true);
+        mark.setText("J");
+        mark.setGravity(Gravity.CENTER);
+        mark.setBackground(shape(Look.BG, Look.ACCENT, dp(2), dp(14)));
+        head.addView(mark, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        TextView name = text(14, Look.ACCENT, true);
         name.setText("JASPER");
-        name.setLetterSpacing(0.12f);
-        status = text(15, Look.ACCENT, false);
-        heard = text(17, Look.MID, false);
-        reply = text(22, Look.INK, true);
-        reply.setPadding(0, dp(6), 0, dp(12));
+        name.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        name.setLetterSpacing(0.14f);
+        LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+        np.setMargins(dp(10), 0, 0, 0);
+        head.addView(name, np);
+        status = text(14, Look.ACCENT, false);
+        head.addView(status);
+
+        heard = text(16, Look.MID, false);
+        heard.setPadding(0, dp(14), 0, 0);
+        reply = text(20, Look.INK, false);
+        reply.setPadding(0, dp(8), 0, 0);
 
         LinearLayout row = new LinearLayout(getContext());
         row.setOrientation(LinearLayout.HORIZONTAL);
-        TextView again = button("Talk again");
+        row.setPadding(0, dp(18), 0, 0);
+        TextView again = button("Talk again", true);
         again.setOnClickListener(v -> listen());
-        TextView open = button("Open app");
+        TextView open = button("Open app", false);
         open.setOnClickListener(v -> {
             Intent i = new Intent(getContext(), MainActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
             startAssistantActivity(i);
             hide();
         });
-        TextView close = button("Close");
+        TextView close = button("Close", false);
         close.setOnClickListener(v -> hide());
         row.addView(again);
         row.addView(open);
         row.addView(close);
 
-        panel.addView(name);
-        panel.addView(status);
+        panel.addView(head);
         panel.addView(heard);
         panel.addView(reply);
         panel.addView(row);
 
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+        lp.setMargins(dp(12), 0, dp(12), dp(12));
         root.addView(panel, lp);
         return root;
     }
@@ -148,8 +189,8 @@ public class Panel extends VoiceInteractionSession {
     @Override
     public void onShow(Bundle args, int showFlags) {
         super.onShow(args, showFlags);
-        heard.setText("");
-        reply.setText("");
+        set(heard, "");
+        set(reply, "");
         listen();
     }
 
@@ -182,7 +223,7 @@ public class Panel extends VoiceInteractionSession {
         stopListening();
         if (getContext().checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             status.setText("I need the microphone.");
-            reply.setText("Open the JASPER app and tap \"Make JASPER your phone's assistant\" once.");
+            set(reply, "Open the JASPER app and tap \"Make JASPER your phone's assistant\" once.");
             return;
         }
         rec = Listen.make(getContext());
@@ -191,6 +232,8 @@ public class Panel extends VoiceInteractionSession {
             return;
         }
         status.setText("Listening...");
+        set(heard, "Try \u201cwhat's next\u201d or \u201cnote buy milk\u201d");
+        set(reply, "");
         rec.setRecognitionListener(new RecognitionListener() {
             @Override public void onReadyForSpeech(Bundle b) { }
             @Override public void onBeginningOfSpeech() { }
@@ -200,13 +243,13 @@ public class Panel extends VoiceInteractionSession {
             @Override public void onEvent(int t, Bundle b) { }
             @Override public void onPartialResults(Bundle b) {
                 String s = first(b);
-                if (s != null) heard.setText("“" + s + "”");
+                if (s != null) set(heard, "“" + s + "”");
             }
             @Override public void onResults(Bundle b) {
                 String s = first(b);
                 stopListening();
                 if (s == null || s.trim().isEmpty()) { didntCatch(); return; }
-                heard.setText("“" + s + "”");
+                set(heard, "“" + s + "”");
                 ask(s);
             }
             @Override public void onError(int e) {
@@ -228,7 +271,7 @@ public class Panel extends VoiceInteractionSession {
 
     private void didntCatch() {
         status.setText("");
-        reply.setText("I didn't catch that. Tap Talk again.");
+        set(reply, "I didn't catch that. Tap Talk again.");
         main.postDelayed(autoClose, CLOSE_AFTER_MS);
     }
 
@@ -249,7 +292,7 @@ public class Panel extends VoiceInteractionSession {
             Actions.run(r, this::startAssistantActivity);
         } catch (Exception ignored) { }
         status.setText("");
-        reply.setText(say);
+        set(reply, say);
         if (speakOn(getContext()) && ttsReady) {
             tts.speak(say, TextToSpeech.QUEUE_FLUSH, null, "jasper");   // closes 2.5 s after it finishes
         } else if (speakOn(getContext()) && tts != null) {

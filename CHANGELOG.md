@@ -17,6 +17,7 @@ full release; without one, app builds are test pre-releases.
 - Builds are signed with JASPER's own key (kept in GitHub secrets), so each new build installs over the last. Update app skips the early preview builds
 - Chat-first design: conversation fills the screen, message box at the bottom with mic and send, quick suggestions on a new chat. A sidebar (tap the menu button or swipe from the left edge) holds New chat, Chat, Hub, Devices, Command center (later) and settings
 - The app stays clear of the status bar, navigation bar and keyboard. Back closes the sidebar, then returns to chat
+- Assistant panel redesigned: a floating rounded card above the gesture bar, with the J mark, what you said, JASPER's answer, and pill buttons (Talk again, Open app, Close). No empty gaps while it listens
 
 ## Engine v0.3.0 (2026-12-14)
 
