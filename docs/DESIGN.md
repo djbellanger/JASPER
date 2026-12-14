@@ -77,7 +77,7 @@ apps that come with the phone. So the wake word needs our own listener (below).
   - Listening or speaking: **Stop**, **Open app**, **Close**
   - Otherwise: **Talk again**, **Open app**, **Close**
 - **Portal border** (decided Dec 14): whenever the panel opens (Hey Jasper or long-press), a glowing border
-  runs around the whole screen, so it's obvious JASPER is on. Cyan with an amber streak that spins:
+  runs around the very edge of the screen (behind the clock, bars and camera cutout), so it's obvious JASPER is on. Cyan with an amber streak that spins:
   - listening: spins, and glows brighter as you talk (follows the mic level)
   - thinking: spins faster
   - speaking: slow spin with a gentle pulse

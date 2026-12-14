@@ -19,7 +19,9 @@ import android.service.voice.VoiceInteractionSession;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.Window;
 import android.view.WindowInsets;
+import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebView;
 import android.widget.FrameLayout;
@@ -60,6 +62,7 @@ public class Panel extends VoiceInteractionSession {
     @Override
     public void onCreate() {
         super.onCreate();
+        edgeToEdge();
         Actions.watchTorch(getContext().getApplicationContext());
         tts = new TextToSpeech(getContext(), s -> main.post(() -> {
             ttsReady = s == TextToSpeech.SUCCESS;
@@ -82,6 +85,24 @@ public class Panel extends VoiceInteractionSession {
             @Override public void onError(String id) { Wake.doneTalking(); main.post(() -> busy(false)); main.postDelayed(autoClose, CLOSE_AFTER_MS); }
             @Override public void onStop(String id, boolean interrupted) { Wake.doneTalking(); }
         });
+    }
+
+    /** The panel's window reaches the physical edge of the screen, behind the status bar, navigation bar and
+     *  camera cutout, so the portal border runs all the way round. The card still keeps clear of the bars. */
+    private void edgeToEdge() {
+        Window w = getWindow() == null ? null : getWindow().getWindow();
+        if (w == null) return;
+        w.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
+        w.setStatusBarColor(android.graphics.Color.TRANSPARENT);
+        w.setNavigationBarColor(android.graphics.Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= 30) w.setDecorFitsSystemWindows(false);
+        if (Build.VERSION.SDK_INT >= 28) {
+            WindowManager.LayoutParams lp = w.getAttributes();
+            lp.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= 30
+                    ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            w.setAttributes(lp);
+        }
     }
 
     private int dp(float v) {
