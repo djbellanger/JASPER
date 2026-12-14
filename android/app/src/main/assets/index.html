@@ -2,151 +2,230 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>JASPER</title>
 <style>
-:root{--bg:#0B1220;--panel:#121C2E;--ink:#E6F1FF;--mid:#8FB3D9;--line:#2A3B55;--accent:#4FD1FF;--warn:#FFC857}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.35 system-ui,-apple-system,Roboto,sans-serif;padding:16px 14px calc(24px + env(safe-area-inset-bottom))}
-h1{font:700 30px/1 ui-monospace,monospace;letter-spacing:.14em;margin:4px 0 2px;color:var(--accent)}
-.sub{color:var(--mid);font-size:14px;margin:0 0 14px}
-.card{background:var(--panel);border:2px solid var(--line);border-radius:16px;padding:14px;margin:0 0 14px}
-.card h2{font-size:18px;margin:0 0 6px}
-.hint{color:var(--mid);font-size:14px;margin:6px 0 0}
-button{font:600 17px system-ui,sans-serif;color:var(--ink);background:transparent;border:2px solid var(--line);border-radius:12px;padding:12px 10px;cursor:pointer}
-button.main{background:var(--accent);border-color:var(--accent);color:#04121c}
-button.on{border-color:var(--accent);color:var(--accent)}
-button:disabled{opacity:.5}
-.row{display:flex;gap:8px;margin-top:10px}
-.row>*{flex:1}
-#talk{width:100%;font-size:22px;padding:18px;margin-top:4px}
-#talk.live{background:var(--warn);border-color:var(--warn)}
-#log{display:flex;flex-direction:column;gap:8px;max-height:48vh;overflow-y:auto;margin-bottom:6px}
-.b{padding:9px 12px;border-radius:14px;max-width:88%;overflow-wrap:anywhere}
-.me{align-self:flex-end;border:2px solid var(--line)}
-.j{align-self:flex-start;background:var(--line)}
-.j.bad{border:2px solid var(--warn)}
-.j small{display:block;color:var(--mid);font-size:13px;margin-top:3px}
-#in{flex:1;min-width:0;font-size:18px;padding:12px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink)}
-#ask{flex:0 0 auto}
-.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
-.chips button{flex:1 1 30%;font-size:15px;padding:9px 4px}
-.done{color:var(--accent)}
-.foot{color:var(--mid);font-size:13px;text-align:center;margin-top:8px}
-.foot button{font-size:13px;padding:6px 10px;margin-top:6px}
-.tabs{display:flex;gap:6px;margin:0 0 14px}
-.tabs button{flex:1;padding:10px 4px}
-.tabs button.sel{background:var(--accent);border-color:var(--accent);color:#04121c}
+:root{--bg:#0B1220;--panel:#121C2E;--raise:#18253B;--ink:#E6F1FF;--mid:#8FB3D9;--dim:#5F7A99;--line:#2A3B55;--accent:#4FD1FF;--warn:#FFC857}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,-apple-system,Roboto,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:disabled{opacity:.4}
+
+/* top bar */
+header{display:flex;align-items:center;gap:10px;padding:10px 12px 8px;flex:0 0 auto}
+.icon{width:42px;height:42px;border-radius:50%;background:var(--panel);display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+.icon svg{width:22px;height:22px;stroke:var(--ink);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.title{flex:1;min-width:0}
+.title b{display:block;font:700 18px/1.2 ui-monospace,monospace;letter-spacing:.14em;color:var(--accent)}
+.title span{display:block;font-size:12.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--dim);margin-right:5px;vertical-align:1px}
+.dot.on{background:var(--accent)}
+
+/* screens */
+main{flex:1 1 auto;overflow-y:auto;padding:4px 16px 12px}
 .view{display:none}.view.show{display:block}
-.dev{display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-top:1px solid var(--line)}
+
+/* chat */
+#log{display:flex;flex-direction:column;gap:18px;padding:8px 0}
+.me{align-self:flex-end;background:var(--raise);border-radius:20px;padding:10px 16px;max-width:85%;overflow-wrap:anywhere}
+.j{align-self:flex-start;max-width:100%;overflow-wrap:anywhere}
+.j.bad{color:var(--warn)}
+.j small{display:block;color:var(--dim);font-size:13px;margin-top:4px}
+.typing span{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--mid);margin-right:4px;animation:b 1s infinite}
+.typing span:nth-child(2){animation-delay:.15s}.typing span:nth-child(3){animation-delay:.3s}
+@keyframes b{0%,80%,100%{opacity:.25}40%{opacity:1}}
+
+.empty{display:flex;flex-direction:column;justify-content:center;min-height:100%;padding:12px 0 0}
+.hello{text-align:center;margin:3vh 0 18px}
+.hello .mark{width:64px;height:64px;margin:0 auto 14px}
+.hello h1{font-size:26px;font-weight:600;margin:0}
+.hello p{color:var(--mid);margin:6px 0 0;font-size:15px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.chips button{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:15px}
+.setup{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px 16px;margin:0 0 12px}
+.setup b{display:block}
+.setup p{color:var(--mid);font-size:14px;margin:4px 0 10px}
+.btn{display:inline-block;background:var(--accent);color:#04121c;font-weight:600;border-radius:999px;padding:10px 18px;font-size:15px}
+.btn.ghost{background:none;color:var(--ink);border:1px solid var(--line)}
+
+/* composer */
+footer{flex:0 0 auto;padding:6px 12px 10px}
+.composer{background:var(--panel);border:1px solid var(--line);border-radius:26px;padding:10px 10px 8px 16px}
+#in{width:100%;resize:none;border:0;outline:0;background:none;color:var(--ink);font:inherit;max-height:30vh;min-height:26px;padding:2px 0}
+#in::placeholder{color:var(--dim)}
+.bar{display:flex;align-items:center;gap:8px;margin-top:6px}
+.pill{background:var(--raise);border-radius:999px;padding:6px 12px;font-size:13.5px;color:var(--mid)}
+.pill.on{color:var(--accent)}
+.grow{flex:1}
+.round{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.round svg{width:20px;height:20px;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#mic{background:var(--raise)}#mic svg{stroke:var(--ink)}
+#mic.live{background:var(--warn)}#mic.live svg{stroke:#04121c}
+#send{background:var(--accent)}#send svg{stroke:#04121c}
+
+/* hub, devices */
+h2{font-size:22px;font-weight:600;margin:8px 0 4px}
+.sub{color:var(--mid);font-size:14.5px;margin:0 0 14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px 16px;margin:0 0 12px}
+.card h3{font-size:16px;margin:0 0 4px}
+.card p{color:var(--mid);font-size:14px;margin:4px 0}
+.field{width:100%;font:inherit;padding:11px 14px;border-radius:14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin:8px 0}
+.dev{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
 .dev:first-child{border-top:0}
-.dev b{display:block}.dev span{color:var(--mid);font-size:14px}
-.dev button{flex:0 0 auto;font-size:14px;padding:6px 10px;align-self:center}
+.dev b{display:block;font-weight:600}.dev span{color:var(--mid);font-size:13.5px}
 .ok{color:var(--accent)}.warn{color:var(--warn)}
-input.addr{width:100%;font-size:18px;padding:12px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink)}
+.soon{font-size:12px;color:var(--warn);font-weight:400;margin-left:6px}
+
+/* sidebar */
+#scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);opacity:0;pointer-events:none;transition:opacity .2s;z-index:5}
+#scrim.open{opacity:1;pointer-events:auto}
+#side{position:fixed;top:0;bottom:0;left:0;width:min(82vw,320px);background:var(--panel);border-right:1px solid var(--line);
+  z-index:6;transform:translateX(-102%);transition:transform .22s ease;display:flex;flex-direction:column;padding:14px 10px;overflow-y:auto}
+#side.open{transform:none}
+#side .brand{display:flex;align-items:center;gap:10px;padding:6px 10px 14px}
+#side .brand svg{width:34px;height:34px}
+#side .brand b{font:700 17px ui-monospace,monospace;letter-spacing:.14em;color:var(--accent)}
+#side .new{display:flex;align-items:center;gap:10px;background:var(--raise);border-radius:14px;padding:12px 14px;margin:0 0 12px;font-weight:600}
+#side .new svg,#side .item svg{width:20px;height:20px;stroke:var(--ink);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto}
+#side .item{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;border-radius:12px;text-align:left}
+#side .item.sel{background:var(--raise)}
+#side .item small{margin-left:auto;color:var(--dim);font-size:12.5px}
+#side .lbl{color:var(--dim);font-size:12.5px;letter-spacing:.08em;text-transform:uppercase;padding:14px 14px 4px}
+#side .grow{flex:1}
+#side .ver{color:var(--dim);font-size:12.5px;padding:8px 14px 0}
 </style>
 </head>
 <body>
-<h1>JASPER</h1>
-<p class="sub" id="status">starting...</p>
 
-<div class="tabs" id="tabs"><button data-v="chat" class="sel">Chat</button><button data-v="hub">Hub</button><button data-v="devices">Devices</button></div>
+<header>
+  <button class="icon" id="menu" aria-label="Open sidebar"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button>
+  <div class="title"><b id="ttl">JASPER</b><span id="status"><i class="dot"></i>starting...</span></div>
+  <button class="icon" id="newchat" aria-label="New chat"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+</header>
 
-<section class="view show" id="v-chat">
-<div id="setup"></div>
+<main id="main">
+  <section class="view show" id="v-chat"><div id="log" aria-live="polite"></div></section>
 
-<div class="card">
-  <div id="log" aria-live="polite"></div>
-  <button id="talk" class="main">Talk to JASPER</button>
-  <div class="row"><input id="in" type="text" placeholder="Or type here" enterkeyhint="send" autocomplete="off"><button id="ask">Ask</button></div>
-  <div class="chips" id="chips">
-    <button data-ask="what's next">What's next</button><button data-ask="read my loops">Open loops</button>
-    <button data-ask="spin">Spin</button><button data-ask="start timer 10 minutes">Timer 10 min</button>
-    <button data-ask="help">Help</button>
+  <section class="view" id="v-hub">
+    <h2>Hub</h2><p class="sub">Your JASPER network: this phone, the home hub, and the apps that use JASPER.</p>
+    <div class="card"><h3>This phone</h3><div id="me"></div></div>
+    <div class="card"><h3>Home hub</h3>
+      <p>The always-on JASPER at home (the Pi to start). Every device will share its memory, and it decides which device acts.</p>
+      <input class="field" id="hubaddr" placeholder="Hub address, e.g. 192.168.1.20" inputmode="url" autocomplete="off">
+      <button class="btn ghost" id="hubcheck">Check hub</button>
+      <p id="hubres"></p>
+    </div>
+    <div class="card"><h3>Apps using JASPER</h3>
+      <div class="dev"><div><b>Field Station</b><span>Pi and phone. Shares notes with JASPER through FieldNotes. Direct connection comes with pairing (next step).</span></div></div>
+      <p>Each app or device will connect once with a code, and you'll be able to switch any of them off here.</p>
+    </div>
+    <div class="card"><h3>Network watch<span class="soon">coming</span></h3>
+      <p>The hub will tell you when a new device joins, show what each device talks to, and flag known bad sites. It needs the Pi hub, because a phone can't see other devices' traffic. Devices shows what's on your network right now.</p>
+    </div>
+  </section>
+
+  <section class="view" id="v-devices">
+    <h2>Devices</h2><p class="sub">What's on your home network and announces itself: JASPER nodes, speakers, TVs, printers, smart home gear, computers.</p>
+    <button class="btn" id="scan">Find devices</button>
+    <div class="card" id="devcard" style="margin-top:14px;display:none"><div id="devs"></div></div>
+  </section>
+</main>
+
+<footer id="foot">
+  <div class="composer">
+    <textarea id="in" rows="1" placeholder="Message JASPER" enterkeyhint="send" autocomplete="off"></textarea>
+    <div class="bar">
+      <button class="pill" id="speak"></button>
+      <span class="grow"></span>
+      <button class="round" id="mic" aria-label="Talk to JASPER"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+      <button class="round" id="send" aria-label="Send" style="display:none"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+    </div>
   </div>
-  <div class="row"><button id="speak"></button><button id="clear">Clear chat</button></div>
-  <p class="hint">Anything that isn't a command is saved as a quick note in FieldNotes, so nothing you say is lost. Say "new problem ..." for a problem note.</p>
-</div>
-</section>
+</footer>
 
-<section class="view" id="v-hub">
-<div class="card"><h2>This phone</h2><div id="me" class="hint"></div></div>
-<div class="card"><h2>Home hub</h2>
-  <p class="hint">The always-on JASPER at home (the Pi to start). Every device will share its memory and it decides which device acts.</p>
-  <div class="row"><input class="addr" id="hubaddr" placeholder="Hub address, e.g. 192.168.1.20" inputmode="url" autocomplete="off"></div>
-  <div class="row"><button id="hubcheck">Check hub</button></div>
-  <p class="hint" id="hubres"></p>
-</div>
-<div class="card"><h2>Apps using JASPER</h2>
-  <div class="dev"><div><b>Field Station</b><span>Pi and phone. Talks to JASPER once apps can pair (next step). Until then it shares notes with JASPER through FieldNotes.</span></div></div>
-  <p class="hint">Each app or device will connect once with a code, and you can switch any of them off here.</p>
-</div>
-<div class="card"><h2>Network watch <span class="warn" style="font-size:14px">(coming)</span></h2>
-  <p class="hint">JASPER on the hub will watch your home network: tell you when a new device joins, list what each device talks to, and flag lookups of known bad sites. Needs the Pi hub, because a phone can't see other devices' traffic. See Devices for what's on your network right now.</p>
-</div>
-</section>
-
-<section class="view" id="v-devices">
-<div class="card"><h2>Devices on your network</h2>
-  <p class="hint">Finds devices that announce themselves: JASPER nodes, speakers, TVs, printers, smart home gear, computers. Connect to your home Wi-Fi first.</p>
-  <div class="row"><button class="main" id="scan">Find devices</button></div>
-  <div id="devs" style="margin-top:10px"></div>
-</div>
-</section>
-
-<div class="foot"><span id="ver"></span><br><button id="updates">Check for updates</button></div>
+<div id="scrim"></div>
+<nav id="side" aria-label="Sidebar">
+  <div class="brand"><svg viewBox="0 0 108 108"><path stroke="#4FD1FF" stroke-width="5" fill="none" d="M54,27a27,27 0,1 1,0 54a27,27 0,1 1,0 -54z"/><path fill="#E6F1FF" d="M56,38h7v24c0,8 -5,12 -12,12c-6,0 -10,-3 -11,-9l7,-1.5c0.5,3 2,4 4,4c3,0 5,-2 5,-6z"/></svg><b>JASPER</b></div>
+  <button class="new" id="s-new"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>New chat</button>
+  <button class="item" data-go="chat"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>Chat</button>
+  <button class="item" data-go="hub"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="4" cy="6" r="2"/><circle cx="20" cy="6" r="2"/><circle cx="12" cy="21" r="1.5"/><path d="M6 7l3.5 3M18 7l-3.5 3M12 15v4.5"/></svg>Hub</button>
+  <button class="item" data-go="devices"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>Devices</button>
+  <button class="item" id="s-cc"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Command center<small>later</small></button>
+  <div class="lbl">Settings</div>
+  <button class="item" id="s-assist"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Phone assistant<small id="s-assist-s"></small></button>
+  <button class="item" id="s-folder"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Notes folder<small id="s-folder-s"></small></button>
+  <button class="item" id="s-updates"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Check for updates</button>
+  <span class="grow"></span>
+  <div class="ver" id="ver"></div>
+</nav>
 
 <script>
 (() => {
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 // In a desktop browser (for trying the page out) there's no app; a stand-in answers instead.
-const J = window.J || {checkHub: a => setTimeout(() => onHub('{"ok":false}'), 100), findDevices: s => setTimeout(() => onDevices(JSON.stringify([{name: "Living Room TV", kind: "Chromecast / Google speaker or TV", type: "_googlecast._tcp", host: "192.168.1.31", port: 8009}, {name: "fieldstation", kind: "JASPER node", type: "_jasper._tcp", host: "192.168.1.20", port: 5277}])), 200), appVersion: () => "browser", folder: () => "FieldNotes", pickFolder() {}, start: () => setTimeout(() => onReady('{"version":"dev","node":{"id":"browser"}}'), 50),
-  ask: t => setTimeout(() => onAnswer(JSON.stringify({action: "help", reply: "(browser) You said: " + t, ok: true}), ""), 150),
+const J = window.J || {checkHub: a => setTimeout(() => onHub('{"ok":false}'), 100),
+  findDevices: s => setTimeout(() => onDevices(JSON.stringify([{name: "Living Room TV", kind: "Chromecast / Google speaker or TV", type: "_googlecast._tcp", host: "192.168.1.31", port: 8009}, {name: "fieldstation", kind: "JASPER node", type: "_jasper._tcp", host: "192.168.1.20", port: 5277}])), 200),
+  appVersion: () => "browser", folder: () => "", pickFolder() {}, start: () => setTimeout(() => onReady('{"version":"dev","node":{"id":"browser","name":"phone"}}'), 50),
+  ask: t => setTimeout(() => onAnswer(JSON.stringify({action: "help", reply: "(browser) You said: " + t, ok: true}), ""), 400),
   listen() {}, say() {}, hush() {}, speakOn: () => true, setSpeak() {}, isAssistant: () => false, makeAssistant() {}, openReleases() {}, toast: m => console.log(m)};
 const store = {
   get: (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v) } catch (e) { return d } },
   set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch (e) {} },
 };
-let chat = store.get("chat", []), busy = false, listening = false, info = null;
+const MARK = `<svg class="mark" viewBox="0 0 108 108"><path stroke="#4FD1FF" stroke-width="3" fill="none" d="M54,27a27,27 0,1 1,0 54a27,27 0,1 1,0 -54z"/><path fill="#E6F1FF" d="M56,38h7v24c0,8 -5,12 -12,12c-6,0 -10,-3 -11,-9l7,-1.5c0.5,3 2,4 4,4c3,0 5,-2 5,-6z"/></svg>`;
+const SUGGEST = [["What's next", "what's next"], ["Open loops", "read my loops"], ["Spin", "spin"], ["Timer 10 min", "start timer 10 minutes"], ["Help", "help"]];
+let chat = store.get("chat", []), busy = false, listening = false, info = null, view = "chat";
 
-function renderSetup() {
-  const folder = J.folder(), assist = J.isAssistant();
-  const steps = [];
-  if (!folder) steps.push(`<div class="card"><h2>1. Your notes folder</h2>
-    <p class="hint">Pick the <b>FieldNotes</b> folder that Syncthing keeps in step, so JASPER can read your schedule and loops and save notes.</p>
-    <div class="row"><button class="main" id="pick">Pick FieldNotes folder</button></div></div>`);
-  if (!assist) steps.push(`<div class="card"><h2>${folder ? "" : "2. "}Make JASPER your phone's assistant</h2>
-    <p class="hint">Then long-press power (or swipe up from a bottom corner) to talk to JASPER from any app. Allow the microphone, then pick <b>JASPER</b> under <b>Digital assistant app</b>. You can switch back any time in the same place.</p>
-    <div class="row"><button class="main" id="make">Make JASPER your assistant</button></div></div>`);
-  $("#setup").innerHTML = steps.join("");
-  const bits = [];
-  bits.push(info ? (info.error ? "engine didn't start" : "v" + info.version) : "starting...");
-  bits.push(folder ? "notes: " + folder : "no notes folder yet");
-  if (assist) bits.push("phone assistant");
-  $("#status").textContent = bits.join("  |  ");
-  if (folder && info && !info.error) $("#status").classList.add("done");
+// ----- top bar
+function renderStatus() {
+  const folder = J.folder(), up = info && !info.error;
+  const bits = [up ? "v" + info.version : info ? "engine didn't start" : "starting..."];
+  bits.push(folder ? folder : "no notes folder");
+  if (J.isAssistant()) bits.push("assistant");
+  $("#status").innerHTML = `<i class="dot${up && folder ? " on" : ""}"></i>${esc(bits.join("  ·  "))}`;
+  $("#ttl").textContent = view === "chat" ? "JASPER" : view === "hub" ? "HUB" : "DEVICES";
+  $("#foot").style.display = view === "chat" ? "block" : "none";
 }
 
+// ----- chat
+function setupCards() {
+  const out = [];
+  if (!J.folder()) out.push(`<div class="setup"><b>Pick your notes folder</b><p>The FieldNotes folder Syncthing keeps in step, so JASPER can read your schedule and loops and save notes.</p><button class="btn" id="pick">Pick FieldNotes folder</button></div>`);
+  if (!J.isAssistant()) out.push(`<div class="setup"><b>Make JASPER your phone's assistant</b><p>Then long-press power to talk to JASPER from any app. Allow the microphone, then pick JASPER under Digital assistant app.</p><button class="btn" id="make">Set up</button></div>`);
+  return out.join("");
+}
 function render() {
-  renderSetup();
+  renderStatus();
   const speak = J.speakOn();
-  $("#speak").textContent = "Speak replies: " + (speak ? "ON" : "OFF");
+  $("#speak").textContent = speak ? "Voice on" : "Voice off";
   $("#speak").classList.toggle("on", speak);
   const log = $("#log");
-  log.innerHTML = chat.length || busy ? chat.map(m => m.who === "me"
-      ? `<div class="b me">${esc(m.text)}</div>`
-      : `<div class="b j${m.ok === false ? " bad" : ""}">${esc(m.text)}${m.note ? `<small>${esc(m.note)}</small>` : ""}</div>`).join("")
-      + (busy ? `<div class="b j">...</div>` : "")
-    : `<p class="hint">Ask "what's next", or tap Talk and say anything.</p>`;
-  log.scrollTop = log.scrollHeight;
-  $("#talk").textContent = listening ? "Listening..." : "Talk to JASPER";
-  $("#talk").classList.toggle("live", listening);
-  $("#ask").disabled = busy;
+  if (!chat.length && !busy) {
+    log.className = "empty";
+    log.innerHTML = `<div class="hello">${MARK}<h1>How can I help?</h1><p>Talk or type. Anything that isn't a command is saved as a note.</p></div>
+      ${setupCards()}<div class="chips">${SUGGEST.map(([l, t]) => `<button data-ask="${esc(t)}">${esc(l)}</button>`).join("")}</div>`;
+  } else {
+    log.className = "";
+    log.innerHTML = chat.map(m => m.who === "me"
+        ? `<div class="me">${esc(m.text)}</div>`
+        : `<div class="j${m.ok === false ? " bad" : ""}">${esc(m.text)}${m.note ? `<small>${esc(m.note)}</small>` : ""}</div>`).join("")
+      + (busy ? `<div class="j typing"><span></span><span></span><span></span></div>` : "");
+  }
+  if (view === "chat") $("#main").scrollTop = chat.length || busy ? $("#main").scrollHeight : 0;
+  $("#mic").classList.toggle("live", listening);
+  syncSend();
 }
+function syncSend() {
+  const has = $("#in").value.trim().length > 0;
+  $("#send").style.display = has ? "flex" : "none";
+  $("#mic").style.display = has ? "none" : "flex";
+  $("#send").disabled = busy;
+}
+function grow() { const t = $("#in"); t.style.height = "auto"; t.style.height = t.scrollHeight + "px" }
 
-function add(m) { chat.push(m); chat = chat.slice(-40); store.set("chat", chat) }
-
+function add(m) { chat.push(m); chat = chat.slice(-60); store.set("chat", chat) }
 function ask(text) {
   text = String(text || "").trim();
   if (!text) return;
@@ -169,22 +248,57 @@ window.onVoice = text => {
   if (!text) { J.toast("Didn't catch that"); return }
   ask(text);
 };
-window.onFolder = render;
+window.onFolder = () => { render(); if (view === "hub") renderHub() };
+window.onResume = () => { render(); if (view === "hub") renderHub() };
 
-// ----- tabs
+$("#in").addEventListener("input", () => { grow(); syncSend() });
+$("#in").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#send").click() } });
+$("#send").onclick = () => { const t = $("#in").value; $("#in").value = ""; grow(); ask(t) };
+$("#mic").onclick = () => { listening = true; render(); J.listen() };
+$("#speak").onclick = () => { const on = !J.speakOn(); J.setSpeak(on); if (!on) J.hush(); render() };
+
+// ----- screens and menu
 function show(v) {
+  view = v;
   document.querySelectorAll(".view").forEach(x => x.classList.toggle("show", x.id === "v-" + v));
-  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("sel", b.dataset.v === v));
   if (v === "hub") renderHub();
-  window.scrollTo(0, 0);
+  closeMenu(); render();
+  if (v !== "chat") $("#main").scrollTop = 0;
 }
-$("#tabs").onclick = e => { const b = e.target.closest("[data-v]"); if (b) show(b.dataset.v) };
+function openMenu() {
+  $("#s-assist-s").textContent = J.isAssistant() ? "on" : "set up";
+  $("#s-folder-s").textContent = J.folder() || "pick";
+  document.querySelectorAll("#side [data-go]").forEach(b => b.classList.toggle("sel", b.dataset.go === view));
+  $("#scrim").classList.add("open"); $("#side").classList.add("open");
+}
+function closeMenu() { $("#scrim").classList.remove("open"); $("#side").classList.remove("open") }
+const isOpen = () => $("#side").classList.contains("open");
+function newChat() { chat = []; store.set("chat", chat); show("chat") }
+$("#menu").onclick = openMenu;
+$("#scrim").onclick = closeMenu;
+$("#newchat").onclick = newChat;
+$("#s-new").onclick = newChat;
+$("#s-cc").onclick = () => J.toast("Command center comes later: one screen for every device and app");
+$("#s-assist").onclick = () => { closeMenu(); J.makeAssistant() };
+$("#s-folder").onclick = () => { closeMenu(); J.pickFolder() };
+$("#s-updates").onclick = () => { closeMenu(); J.openReleases() };
+// Swipe from the left edge to open, swipe left to close
+let tx = null, ty = 0;
+document.addEventListener("touchstart", e => { const t = e.touches[0]; tx = (isOpen() || t.clientX < 28) ? t.clientX : null; ty = t.clientY }, {passive: true});
+document.addEventListener("touchend", e => {
+  if (tx === null) return;
+  const t = e.changedTouches[0], dx = t.clientX - tx, dy = Math.abs(t.clientY - ty);
+  if (dy < 60 && dx > 60 && !isOpen()) openMenu();
+  if (dy < 60 && dx < -60 && isOpen()) closeMenu();
+  tx = null;
+}, {passive: true});
+window.nativeBack = () => { if (isOpen()) { closeMenu(); return true } if (view !== "chat") { show("chat"); return true } return false };
 
 // ----- hub
 function renderHub() {
   $("#me").innerHTML = info && !info.error
-    ? `JASPER ${esc(info.version)}, node <b>${esc(info.node.name)}</b> (${esc(info.node.id)})<br>Notes: ${esc(J.folder() || "not picked yet")}<br>Phone assistant: ${J.isAssistant() ? "yes" : "no"}`
-    : "Starting...";
+    ? `<p>JASPER ${esc(info.version)}, node <b>${esc(info.node.name)}</b> (${esc(info.node.id)})</p><p>Notes: ${esc(J.folder() || "not picked yet")}</p><p>Phone assistant: ${J.isAssistant() ? "yes" : "no"}</p>`
+    : "<p>Starting...</p>";
   $("#hubaddr").value = store.get("hub", "");
 }
 $("#hubcheck").onclick = () => {
@@ -196,41 +310,31 @@ window.onHub = json => {
   let r; try { r = JSON.parse(json) } catch (e) { r = {ok: false} }
   $("#hubres").innerHTML = r.ok
     ? `<span class="ok">Connected:</span> JASPER ${esc(r.version)}, node <b>${esc(r.node && r.node.name)}</b>`
-    : `<span class="warn">No answer.</span> Is the hub on, and is its JASPER open to the home network? (On the Pi that's the next step: today it only answers apps on the Pi itself.)`;
+    : `<span class="warn">No answer.</span> Is the hub on, and is its JASPER open to the home network? On the Pi that's the next step: today it only answers apps on the Pi itself.`;
 };
 
 // ----- devices
-let devs = [];
 $("#scan").onclick = () => {
   if (!J.findDevices) { J.toast("Only in the app"); return }
-  $("#scan").disabled = true; $("#scan").textContent = "Looking... (8 seconds)"; $("#devs").innerHTML = "";
+  $("#scan").disabled = true; $("#scan").textContent = "Looking..."; $("#devcard").style.display = "none";
   J.findDevices(8);
 };
 window.onDevices = json => {
-  try { devs = JSON.parse(json) } catch (e) { devs = [] }
+  let devs; try { devs = JSON.parse(json) } catch (e) { devs = [] }
   $("#scan").disabled = false; $("#scan").textContent = "Find devices again";
-  const jas = devs.filter(d => d.type && d.type.startsWith("_jasper"));
-  const rest = devs.filter(d => !(d.type && d.type.startsWith("_jasper")));
-  const row = (d, hub) => `<div class="dev"><div><b>${esc(d.name)}</b><span>${esc(d.kind)}${d.host ? " | " + esc(d.host) + (d.port ? ":" + d.port : "") : ""}</span></div>${hub && d.host ? `<button data-hub="${esc(d.host)}">Use as hub</button>` : ""}</div>`;
+  const isJ = d => d.type && d.type.startsWith("_jasper");
+  const row = d => `<div class="dev"><div><b>${esc(d.name)}</b><span>${esc(d.kind)}${d.host ? " · " + esc(d.host) + (d.port ? ":" + d.port : "") : ""}</span></div>${isJ(d) && d.host ? `<button class="btn ghost" data-hub="${esc(d.host)}">Use as hub</button>` : ""}</div>`;
+  $("#devcard").style.display = "block";
   $("#devs").innerHTML = devs.length
-    ? (jas.length ? `<p class="hint ok">JASPER nodes</p>` + jas.map(d => row(d, true)).join("") : "")
-      + `<p class="hint">${devs.length} found. Devices that don't announce themselves won't show here yet; the hub's network watch will see those.</p>` + rest.map(d => row(d, false)).join("")
-    : `<p class="hint">Nothing found. Are you on your home Wi-Fi?</p>`;
+    ? devs.filter(isJ).map(row).join("") + devs.filter(d => !isJ(d)).map(row).join("")
+      + `<p>${devs.length} found. Devices that don't announce themselves won't show here; the hub's network watch will see those.</p>`
+    : `<p>Nothing found. Are you on your home Wi-Fi?</p>`;
 };
-document.body.addEventListener("click", e => {
-  const h = e.target.closest("[data-hub]");
-  if (h) { store.set("hub", h.dataset.hub); show("hub"); $("#hubcheck").click() }
-});
-window.onResume = render;
 
-$("#talk").onclick = () => { listening = true; render(); J.listen() };
-$("#ask").onclick = () => { ask($("#in").value); $("#in").value = "" };
-$("#in").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("#ask").click() } });
-$("#chips").onclick = e => { const b = e.target.closest("[data-ask]"); if (b) ask(b.dataset.ask) };
-$("#speak").onclick = () => { const on = !J.speakOn(); J.setSpeak(on); if (!on) J.hush(); render() };
-$("#clear").onclick = () => { chat = []; store.set("chat", chat); render() };
-$("#updates").onclick = () => J.openReleases();
 document.body.addEventListener("click", e => {
+  const a = e.target.closest("[data-ask]"); if (a) { ask(a.dataset.ask); return }
+  const g = e.target.closest("[data-go]"); if (g) { show(g.dataset.go); return }
+  const h = e.target.closest("[data-hub]"); if (h) { store.set("hub", h.dataset.hub); show("hub"); $("#hubcheck").click(); return }
   if (e.target.id === "pick") J.pickFolder();
   if (e.target.id === "make") J.makeAssistant();
 });

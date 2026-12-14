@@ -15,6 +15,8 @@ full release; without one, app builds are test pre-releases.
 - **Hub** tab: this phone's JASPER node, the home hub's address with a **Check hub** button, the apps using JASPER, and what's coming for network watch
 - **Devices** tab: **Find devices** lists what's on your home network that announces itself (JASPER nodes, speakers, TVs, printers, smart home gear, computers) with their addresses. A JASPER node found there can be made the hub in one tap
 - Preview builds publish even before the app's signing key is set up
+- Chat-first design: conversation fills the screen, message box at the bottom with mic and send, quick suggestions on a new chat. A sidebar (tap the menu button or swipe from the left edge) holds New chat, Chat, Hub, Devices, Command center (later) and settings
+- The app stays clear of the status bar, navigation bar and keyboard. Back closes the sidebar, then returns to chat
 
 ## Engine v0.3.0 (2026-12-14)
 
