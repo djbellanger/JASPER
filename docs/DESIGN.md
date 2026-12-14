@@ -79,6 +79,39 @@ apps that come with the phone. So the wake word needs our own listener (below).
 - **Stop** while listening ends listening and acts on nothing ("Stopped. Tap Talk again."). Stop while
   speaking cuts the reply short. Either way the panel stays open and closes itself after 6 seconds.
 
+### Phone commands (stage D, Proposed)
+
+Five new allow-list commands. The engine works out what was asked. The phone does it and writes the final
+reply, because only the phone knows if it worked. On a host that can't do them (the Pi, a laptop), the
+engine's own reply is "That only works on the phone."
+
+| Command | Say | What the phone does | Reply |
+|---|---|---|---|
+| `set_alarm` | "set an alarm for 6:30", "wake me up at 7 am", "alarm 5 45" | Sets an alarm in the clock app, no screen in between | "Alarm set for 6:30 AM." |
+| `call` | "call Sam", "phone Sam", "call 555 1234" | Finds the contact and opens the phone app with the number ready. You tap the green button | "Sam, mobile. Tap call." |
+| `open_app` | "open Spotify", "launch camera", "start Maps" | Opens the app. The panel closes | "Opening Spotify." |
+| `flashlight` | "flashlight on", "turn off the flashlight", "torch", "flashlight" | Turns the phone's light on or off. Just "flashlight" switches it | "Flashlight on." |
+| `music` | "play music", "pause music", "resume", "next song", "skip", "previous song" | Play, pause, next or previous for whatever music app played last | "Paused." |
+
+Details:
+- **Alarm time.** "7", "7:30", "7 30", "seven thirty", with or without am/pm. No am/pm means the next time
+  that clock time comes up, so "alarm for 7" at 10 pm is 7 am. No time heard: "What time?" Labeled "JASPER".
+- **Call.** Calls always stop at the phone app with the number filled in, so you see who before it rings.
+  Contact names are matched loosely ("Sam" finds "Sam Lee"). Two matches: "Which one: Sam Lee or Sam Ortiz?"
+  A contact with several numbers uses mobile first. Needs the contacts permission, asked the first time you
+  say "call" in the app. From the panel: "Open JASPER once to allow contacts."
+- **Open app.** Matched against the apps on the home screen: exact name, then starts-with, then close
+  spelling. Not found: "I couldn't find an app called X."
+- **Flashlight.** Only the words flashlight or torch. "Turn on the lights" is never the flashlight
+  (lights belong to Avanic later, and are a quick note for now). Android may switch the light off if it
+  closes JASPER in the background; to check on the real phone.
+- **Music.** Uses the phone's media buttons, so it works with Spotify, YouTube Music and the rest with no
+  setup. Playing a named song or playlist is not in this step. When the command is play, next or previous,
+  the panel shows the reply but doesn't speak it, so it doesn't talk over the music.
+- `help` lists the new commands. The engine gets tests for each phrase and for the alarm times.
+
+Not in this step: texting, cancelling alarms, named songs.
+
 ### Rules
 
 - **Offline.** The wake word and engine run on the phone. Audio is never saved or sent anywhere. The rolling
