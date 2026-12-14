@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="JasperTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/j_bg</item>
+        <item name="android:statusBarColor">@color/j_bg</item>
+        <item name="android:navigationBarColor">@color/j_bg</item>
+        <item name="android:colorAccent">@color/j_accent</item>
+    </style>
+</resources>

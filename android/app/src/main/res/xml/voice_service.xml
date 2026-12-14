@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:sessionService="com.djbellanger.jasper.PanelService"
+    android:recognitionService="com.djbellanger.jasper.RecognitionRelay"
+    android:settingsActivity="com.djbellanger.jasper.MainActivity"
+    android:supportsAssist="true"
+    android:supportsLocalInteraction="true" />

@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>JASPER</title>
+<style>
+:root{--bg:#0B1220;--panel:#121C2E;--ink:#E6F1FF;--mid:#8FB3D9;--line:#2A3B55;--accent:#4FD1FF;--warn:#FFC857}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.35 system-ui,-apple-system,Roboto,sans-serif;padding:16px 14px calc(24px + env(safe-area-inset-bottom))}
+h1{font:700 30px/1 ui-monospace,monospace;letter-spacing:.14em;margin:4px 0 2px;color:var(--accent)}
+.sub{color:var(--mid);font-size:14px;margin:0 0 14px}
+.card{background:var(--panel);border:2px solid var(--line);border-radius:16px;padding:14px;margin:0 0 14px}
+.card h2{font-size:18px;margin:0 0 6px}
+.hint{color:var(--mid);font-size:14px;margin:6px 0 0}
+button{font:600 17px system-ui,sans-serif;color:var(--ink);background:transparent;border:2px solid var(--line);border-radius:12px;padding:12px 10px;cursor:pointer}
+button.main{background:var(--accent);border-color:var(--accent);color:#04121c}
+button.on{border-color:var(--accent);color:var(--accent)}
+button:disabled{opacity:.5}
+.row{display:flex;gap:8px;margin-top:10px}
+.row>*{flex:1}
+#talk{width:100%;font-size:22px;padding:18px;margin-top:4px}
+#talk.live{background:var(--warn);border-color:var(--warn)}
+#log{display:flex;flex-direction:column;gap:8px;max-height:48vh;overflow-y:auto;margin-bottom:6px}
+.b{padding:9px 12px;border-radius:14px;max-width:88%;overflow-wrap:anywhere}
+.me{align-self:flex-end;border:2px solid var(--line)}
+.j{align-self:flex-start;background:var(--line)}
+.j.bad{border:2px solid var(--warn)}
+.j small{display:block;color:var(--mid);font-size:13px;margin-top:3px}
+#in{flex:1;min-width:0;font-size:18px;padding:12px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink)}
+#ask{flex:0 0 auto}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chips button{flex:1 1 30%;font-size:15px;padding:9px 4px}
+.done{color:var(--accent)}
+.foot{color:var(--mid);font-size:13px;text-align:center;margin-top:8px}
+.foot button{font-size:13px;padding:6px 10px;margin-top:6px}
+</style>
+</head>
+<body>
+<h1>JASPER</h1>
+<p class="sub" id="status">starting...</p>
+
+<div id="setup"></div>
+
+<div class="card">
+  <div id="log" aria-live="polite"></div>
+  <button id="talk" class="main">Talk to JASPER</button>
+  <div class="row"><input id="in" type="text" placeholder="Or type here" enterkeyhint="send" autocomplete="off"><button id="ask">Ask</button></div>
+  <div class="chips" id="chips">
+    <button data-ask="what's next">What's next</button><button data-ask="read my loops">Open loops</button>
+    <button data-ask="spin">Spin</button><button data-ask="start timer 10 minutes">Timer 10 min</button>
+    <button data-ask="help">Help</button>
+  </div>
+  <div class="row"><button id="speak"></button><button id="clear">Clear chat</button></div>
+  <p class="hint">Anything that isn't a command is saved as a quick note, so nothing you say is lost.</p>
+</div>
+
+<div class="foot"><span id="ver"></span><br><button id="updates">Check for updates</button></div>
+
+<script>
+(() => {
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+// In a desktop browser (for trying the page out) there's no app; a stand-in answers instead.
+const J = window.J || {appVersion: () => "browser", folder: () => "FieldNotes", pickFolder() {}, start: () => setTimeout(() => onReady('{"version":"dev","node":{"id":"browser"}}'), 50),
+  ask: t => setTimeout(() => onAnswer(JSON.stringify({action: "help", reply: "(browser) You said: " + t, ok: true}), ""), 150),
+  listen() {}, say() {}, hush() {}, speakOn: () => true, setSpeak() {}, isAssistant: () => false, makeAssistant() {}, openReleases() {}, toast: m => console.log(m)};
+const store = {
+  get: (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v) } catch (e) { return d } },
+  set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch (e) {} },
+};
+let chat = store.get("chat", []), busy = false, listening = false, info = null;
+
+function renderSetup() {
+  const folder = J.folder(), assist = J.isAssistant();
+  const steps = [];
+  if (!folder) steps.push(`<div class="card"><h2>1. Your notes folder</h2>
+    <p class="hint">Pick the <b>FieldNotes</b> folder that Syncthing keeps in step, so JASPER can read your schedule and loops and save notes.</p>
+    <div class="row"><button class="main" id="pick">Pick FieldNotes folder</button></div></div>`);
+  if (!assist) steps.push(`<div class="card"><h2>${folder ? "" : "2. "}Make JASPER your phone's assistant</h2>
+    <p class="hint">Then long-press power (or swipe up from a bottom corner) to talk to JASPER from any app. Allow the microphone, then pick <b>JASPER</b> under <b>Digital assistant app</b>. You can switch back any time in the same place.</p>
+    <div class="row"><button class="main" id="make">Make JASPER your assistant</button></div></div>`);
+  $("#setup").innerHTML = steps.join("");
+  const bits = [];
+  bits.push(info ? (info.error ? "engine didn't start" : "v" + info.version) : "starting...");
+  bits.push(folder ? "notes: " + folder : "no notes folder yet");
+  if (assist) bits.push("phone assistant");
+  $("#status").textContent = bits.join("  |  ");
+  if (folder && info && !info.error) $("#status").classList.add("done");
+}
+
+function render() {
+  renderSetup();
+  const speak = J.speakOn();
+  $("#speak").textContent = "Speak replies: " + (speak ? "ON" : "OFF");
+  $("#speak").classList.toggle("on", speak);
+  const log = $("#log");
+  log.innerHTML = chat.length || busy ? chat.map(m => m.who === "me"
+      ? `<div class="b me">${esc(m.text)}</div>`
+      : `<div class="b j${m.ok === false ? " bad" : ""}">${esc(m.text)}${m.note ? `<small>${esc(m.note)}</small>` : ""}</div>`).join("")
+      + (busy ? `<div class="b j">...</div>` : "")
+    : `<p class="hint">Ask "what's next", or tap Talk and say anything.</p>`;
+  log.scrollTop = log.scrollHeight;
+  $("#talk").textContent = listening ? "Listening..." : "Talk to JASPER";
+  $("#talk").classList.toggle("live", listening);
+  $("#ask").disabled = busy;
+}
+
+function add(m) { chat.push(m); chat = chat.slice(-40); store.set("chat", chat) }
+
+function ask(text) {
+  text = String(text || "").trim();
+  if (!text) return;
+  if (busy) { J.toast("One sec, still thinking"); return }
+  add({who: "me", text}); busy = true; render();
+  J.ask(text);
+}
+
+window.onAnswer = (json, note) => {
+  busy = false;
+  let r;
+  try { r = JSON.parse(json) } catch (e) { r = {reply: "Something went wrong.", ok: false} }
+  add({who: "j", text: r.reply || "...", ok: r.ok, note: note || ""});
+  if (J.speakOn() && r.reply) J.say(r.reply);
+  render();
+};
+window.onReady = json => { try { info = JSON.parse(json) } catch (e) { info = {error: "bad"} } render() };
+window.onVoice = text => {
+  listening = false; render();
+  if (!text) { J.toast("Didn't catch that"); return }
+  ask(text);
+};
+window.onFolder = render;
+window.onResume = render;
+
+$("#talk").onclick = () => { listening = true; render(); J.listen() };
+$("#ask").onclick = () => { ask($("#in").value); $("#in").value = "" };
+$("#in").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); $("#ask").click() } });
+$("#chips").onclick = e => { const b = e.target.closest("[data-ask]"); if (b) ask(b.dataset.ask) };
+$("#speak").onclick = () => { const on = !J.speakOn(); J.setSpeak(on); if (!on) J.hush(); render() };
+$("#clear").onclick = () => { chat = []; store.set("chat", chat); render() };
+$("#updates").onclick = () => J.openReleases();
+document.body.addEventListener("click", e => {
+  if (e.target.id === "pick") J.pickFolder();
+  if (e.target.id === "make") J.makeAssistant();
+});
+$("#ver").textContent = "JASPER app " + J.appVersion();
+render();
+J.start();
+})();
+</script>
+</body>
+</html>

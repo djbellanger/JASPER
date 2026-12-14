@@ -1,0 +1,32 @@
+# Changelog
+
+Engine and node versions are in `jasper/__init__.py`. The phone app's version is `versionName` in
+`android/app/build.gradle.kts`. A section called `## Android vX.Y.Z (date)` here makes the next app build a
+full release; without one, app builds are test pre-releases.
+
+## Android: unreleased (v0.1.0)
+
+### Added
+- JASPER phone app, separate from Field Station. Type or tap **Talk to JASPER**; answers show as a chat and are spoken out loud (**Speak replies** ON/OFF)
+- Setup on first open: pick the FieldNotes folder, then **Make JASPER your assistant** (asks for the microphone, then opens the setting)
+- Phone assistant: long-press power (or swipe up from a bottom corner) opens a JASPER panel over any app. It listens, answers out loud and closes itself. Voice typing in other apps keeps using the phone's usual speech service
+- "start timer" sets a timer in the phone's clock app
+- **Check for updates** opens the JASPER releases page
+
+## Engine v0.3.0 (2026-12-14)
+
+### Added
+- JASPER node: `python3 -m jasper serve` runs JASPER as its own program with a small API (`/v1/info`, `/v1/handle`, `/v1/state`) on port 5277. Spec in docs/NODE.md
+- Python client (`jasper.client.Client`) that returns `None` after 2 seconds if no node answers, so apps carry on without JASPER
+- `python3 -m jasper service install|remove|status` runs the node at every login on Linux
+- The node restarts itself when its code changes, so a `git pull` is the whole update
+
+## Engine v0.2.0 (2026-12-14)
+
+### Added
+- The engine reads and writes notes through a store object (`names`, `read`, `write`), so hosts without a plain folder (the phone) can use it
+
+## Engine v0.1.0 (2026-12-14)
+
+### Added
+- Engine core: text in, one action and a short reply out. Commands: what's next, read my loops, new problem, quick note, close loop, spin, start timer, help. Anything else is saved as a quick note

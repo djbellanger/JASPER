@@ -31,6 +31,12 @@ Leave out the words to type several commands. It reads and writes the Field Stat
 
 Anything else is saved as a quick note, so nothing you say is lost. Every command is logged on the device in `~/.local/share/jasper/log.jsonl`.
 
+## JASPER on your phone
+
+The JASPER Android app is in [`android/`](android/). Install `JASPER.apk` from the
+[releases page](https://github.com/djbellanger/JASPER/releases). It runs this same engine on the phone and can be
+the phone's assistant (long-press power).
+
 ## Run a JASPER node
 
 ```bash

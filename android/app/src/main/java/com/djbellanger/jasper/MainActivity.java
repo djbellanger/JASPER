@@ -1,0 +1,236 @@
+package com.djbellanger.jasper;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.role.RoleManager;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.speech.RecognizerIntent;
+import android.speech.tts.TextToSpeech;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.Toast;
+
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+
+/** JASPER's own screen (assets/index.html): set up, chat, talk. The page calls window.J (Bridge below). */
+public class MainActivity extends Activity {
+    static final int REQ_FOLDER = 1, REQ_VOICE = 2, REQ_MIC = 3;
+    static final String RELEASES = "https://github.com/djbellanger/JASPER/releases";
+
+    WebView web;
+    boolean pageReady;
+    TextToSpeech tts;
+    boolean ttsReady;
+    String ttsWaiting;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        getWindow().setStatusBarColor(Look.BG);
+        getWindow().setNavigationBarColor(Look.BG);
+        web = new WebView(this);
+        web.setBackgroundColor(Look.BG);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(false);
+        web.addJavascriptInterface(new Bridge(), "J");
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView v, String url) { pageReady = true; }
+        });
+        web.loadUrl("file:///android_asset/index.html");
+        setContentView(web);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (pageReady) js("window.onResume && onResume()");
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (web.canGoBack()) web.goBack();
+        else super.onBackPressed();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (tts != null) tts.shutdown();
+        super.onDestroy();
+    }
+
+    void js(String code) {
+        runOnUiThread(() -> web.evaluateJavascript(code, null));
+    }
+
+    void speak(String text) {
+        runOnUiThread(() -> {
+            if (tts == null) {
+                ttsWaiting = text;
+                tts = new TextToSpeech(this, st -> {
+                    ttsReady = st == TextToSpeech.SUCCESS;
+                    if (ttsReady && ttsWaiting != null) tts.speak(ttsWaiting, TextToSpeech.QUEUE_FLUSH, null, "jasper");
+                    ttsWaiting = null;
+                });
+            } else if (ttsReady) {
+                tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jasper");
+            } else {
+                ttsWaiting = text;
+            }
+        });
+    }
+
+    void openAssistantSettings() {
+        Intent[] tries = {
+                new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS),
+                new Intent("android.settings.MANAGE_DEFAULT_APPS_SETTINGS"),
+                new Intent(Settings.ACTION_SETTINGS)};
+        for (Intent i : tries) {
+            try {
+                startActivity(i);
+                Toast.makeText(this, "Pick JASPER under Digital assistant app", Toast.LENGTH_LONG).show();
+                return;
+            } catch (ActivityNotFoundException e) {
+                // try the next one
+            }
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int req, String[] perms, int[] results) {
+        super.onRequestPermissionsResult(req, perms, results);
+        if (req != REQ_MIC) return;
+        if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) openAssistantSettings();
+        else Toast.makeText(this, "JASPER needs the microphone to listen.", Toast.LENGTH_LONG).show();
+    }
+
+    @Override
+    protected void onActivityResult(int req, int result, Intent data) {
+        super.onActivityResult(req, result, data);
+        if (req == REQ_FOLDER) {
+            if (result == RESULT_OK && data != null && data.getData() != null) {
+                try {
+                    Folder.setTree(this, data.getData());
+                } catch (SecurityException e) {
+                    Toast.makeText(this, "Couldn't keep access to that folder", Toast.LENGTH_LONG).show();
+                }
+            }
+            js("window.onFolder && onFolder()");
+        } else if (req == REQ_VOICE) {
+            String text = "";
+            if (result == RESULT_OK && data != null) {
+                ArrayList<String> r = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+                if (r != null && !r.isEmpty()) text = r.get(0);
+            }
+            js("window.onVoice && onVoice(" + JSONObject.quote(text) + ")");
+        }
+    }
+
+    /** What the page can call as window.J. */
+    class Bridge {
+        @JavascriptInterface public String appVersion() {
+            try {
+                return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            } catch (Exception e) {
+                return "";
+            }
+        }
+
+        @JavascriptInterface public String folder() { return Folder.name(MainActivity.this); }
+
+        @JavascriptInterface public void pickFolder() {
+            runOnUiThread(() -> {
+                try {
+                    startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                            .addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                                    | Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION), REQ_FOLDER);
+                } catch (ActivityNotFoundException e) {
+                    Toast.makeText(MainActivity.this, "No folder picker on this phone", Toast.LENGTH_LONG).show();
+                }
+            });
+        }
+
+        /** Starts the engine in the background, then calls onReady(info json). */
+        @JavascriptInterface public void start() {
+            new Thread(() -> js("window.onReady && onReady(" + JSONObject.quote(Brain.info(MainActivity.this)) + ")")).start();
+        }
+
+        /** One request. The answer comes back through onAnswer(json, note). */
+        @JavascriptInterface public void ask(String text) {
+            new Thread(() -> {
+                String json = Brain.ask(MainActivity.this, text, "jasper-app");
+                String note = "";
+                try {
+                    note = Actions.run(new JSONObject(json), MainActivity.this::startActivity);
+                } catch (Exception ignored) { }
+                js("window.onAnswer && onAnswer(" + JSONObject.quote(json) + "," + JSONObject.quote(note) + ")");
+            }).start();
+        }
+
+        @JavascriptInterface public void listen() {
+            runOnUiThread(() -> {
+                if (tts != null) tts.stop();
+                Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                i.putExtra(RecognizerIntent.EXTRA_PROMPT, "Talk to JASPER");
+                try {
+                    startActivityForResult(i, REQ_VOICE);
+                } catch (ActivityNotFoundException e) {
+                    Toast.makeText(MainActivity.this, "No voice typing app found", Toast.LENGTH_LONG).show();
+                }
+            });
+        }
+
+        @JavascriptInterface public void say(String text) { speak(text); }
+
+        @JavascriptInterface public void hush() { runOnUiThread(() -> { if (tts != null) tts.stop(); }); }
+
+        @JavascriptInterface public boolean speakOn() { return Panel.speakOn(MainActivity.this); }
+
+        @JavascriptInterface public void setSpeak(boolean on) {
+            Folder.prefs(MainActivity.this).edit().putBoolean("speak", on).apply();
+        }
+
+        @JavascriptInterface public boolean isAssistant() {
+            if (Build.VERSION.SDK_INT < 29) return false;
+            RoleManager rm = getSystemService(RoleManager.class);
+            return rm != null && rm.isRoleHeld(RoleManager.ROLE_ASSISTANT);
+        }
+
+        @JavascriptInterface public void makeAssistant() {
+            runOnUiThread(() -> {
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
+                } else {
+                    openAssistantSettings();
+                }
+            });
+        }
+
+        @JavascriptInterface public void openReleases() {
+            runOnUiThread(() -> {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(RELEASES)));
+                } catch (ActivityNotFoundException e) {
+                    Toast.makeText(MainActivity.this, "No browser found", Toast.LENGTH_LONG).show();
+                }
+            });
+        }
+
+        @JavascriptInterface public void toast(String msg) {
+            runOnUiThread(() -> Toast.makeText(MainActivity.this, msg, Toast.LENGTH_SHORT).show());
+        }
+    }
+}

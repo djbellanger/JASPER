@@ -1,0 +1,75 @@
+name: Android app
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - "jasper/**"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.10.2"
+
+      - name: Engine into the app (the jasper/ package at the top of this repo)
+        run: mkdir -p app/src/main/python && rm -rf app/src/main/python/jasper && cp -r ../jasper app/src/main/python/
+
+      - name: Signing key (from GitHub secrets, never stored in the repo)
+        env:
+          KEY_B64: ${{ secrets.JASPER_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEY_B64" ]; then
+            mkdir -p signing && echo "$KEY_B64" | base64 -d > signing/jasper.jks
+            echo "SIGNED=1" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No JASPER_KEYSTORE_B64 secret yet. Building with a throwaway key and not publishing."
+          fi
+
+      - name: Build
+        env:
+          JASPER_KEY_PASSWORD: ${{ secrets.JASPER_KEY_PASSWORD }}
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Name the APK
+        run: cp app/build/outputs/apk/debug/app-debug.apk ../JASPER.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JASPER-apk
+          path: JASPER.apk
+
+      - name: Publish (full release when the changelog has this version, otherwise a test pre-release)
+        if: env.SIGNED == '1'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VER=$(grep -oP 'versionName = "\K[^"]+' android/app/build.gradle.kts)
+          NOTES=$(awk -v h="## Android v$VER " 'index($0,h)==1{f=1;next} /^## /{f=0} f' CHANGELOG.md)
+          if [ -n "$NOTES" ] && ! gh release view "android-v$VER" >/dev/null 2>&1; then
+            gh release create "android-v$VER" JASPER.apk --latest \
+              --title "JASPER Android v$VER" --notes "$NOTES"
+          else
+            gh release create "android-v$VER-dev.${{ github.run_number }}" JASPER.apk --prerelease \
+              --title "JASPER Android $VER test build ${{ github.run_number }}" \
+              --notes "Test build for $VER. Not a final release. Tap JASPER.apk to install over your current JASPER app."
+          fi
