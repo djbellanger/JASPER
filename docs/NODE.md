@@ -105,6 +105,34 @@ Errors are plain JSON with an HTTP status: `{"error": "text is missing"}` (400),
   wake word, and serves the same API on the phone.
 - **Field Station:** stops carrying JASPER. It asks the node on its own device and keeps working without one.
 
+## The JASPER app is the hub console
+
+The JASPER phone app is where you run the whole setup, not only chat:
+
+- **Chat:** type or talk to JASPER directly. Notes, problems and closed loops land in FieldNotes like any other.
+- **Hub:** this phone's node, the home hub's address and whether it answers, the apps and devices using
+  JASPER, each with an on/off switch (once pairing exists).
+- **Devices:** finds devices on the home network that announce themselves (mDNS: JASPER nodes, speakers,
+  TVs, printers, smart home gear, computers). A JASPER node found here can be made the hub in one tap.
+- **Network watch (planned, needs the hub):** see below.
+
+Other apps don't get JASPER screens of their own. They reach JASPER by voice (long-press power, later the wake
+word), and answers show in JASPER's floating panel at the bottom of the screen, which disappears by itself.
+
+## Network watch (planned)
+
+JASPER becomes the home network's assistant. A phone can't see other devices' traffic, so this runs on the
+hub (the Pi), and the JASPER app shows it:
+
+- **New device alerts:** the hub keeps a list of every device it has seen (by its network address and maker)
+  and tells you when an unknown one joins.
+- **What talks to what:** the hub answers the home network's name lookups (DNS, like Pi-hole), so it sees
+  which sites each device contacts. Lookups of known bad sites (public block lists) are flagged and can be
+  blocked.
+- **Plain answers:** "Jasper, anything new on the network?" reads out new devices and anything flagged.
+- **Limits:** full traffic inspection would need the router itself or a managed switch. DNS and device
+  lists catch most suspicious activity without that, and nothing leaves the house.
+
 ## Build order
 
 1. This spec.
@@ -116,3 +144,5 @@ Errors are plain JSON with an HTTP status: `{"error": "text is missing"}` (400),
    Events stream.
 5. **Nodes find and link to each other**, and choose a hub.
 6. **Device endpoints:** lights, the computer, the phone's own alarms and notifications.
+7. **Network watch** on the hub: device list, new device alerts, DNS lookups with block lists, shown in the
+   JASPER app and answered by voice.

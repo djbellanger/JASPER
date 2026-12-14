@@ -34,12 +34,25 @@ button:disabled{opacity:.5}
 .done{color:var(--accent)}
 .foot{color:var(--mid);font-size:13px;text-align:center;margin-top:8px}
 .foot button{font-size:13px;padding:6px 10px;margin-top:6px}
+.tabs{display:flex;gap:6px;margin:0 0 14px}
+.tabs button{flex:1;padding:10px 4px}
+.tabs button.sel{background:var(--accent);border-color:var(--accent);color:#04121c}
+.view{display:none}.view.show{display:block}
+.dev{display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-top:1px solid var(--line)}
+.dev:first-child{border-top:0}
+.dev b{display:block}.dev span{color:var(--mid);font-size:14px}
+.dev button{flex:0 0 auto;font-size:14px;padding:6px 10px;align-self:center}
+.ok{color:var(--accent)}.warn{color:var(--warn)}
+input.addr{width:100%;font-size:18px;padding:12px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink)}
 </style>
 </head>
 <body>
 <h1>JASPER</h1>
 <p class="sub" id="status">starting...</p>
 
+<div class="tabs" id="tabs"><button data-v="chat" class="sel">Chat</button><button data-v="hub">Hub</button><button data-v="devices">Devices</button></div>
+
+<section class="view show" id="v-chat">
 <div id="setup"></div>
 
 <div class="card">
@@ -52,8 +65,34 @@ button:disabled{opacity:.5}
     <button data-ask="help">Help</button>
   </div>
   <div class="row"><button id="speak"></button><button id="clear">Clear chat</button></div>
-  <p class="hint">Anything that isn't a command is saved as a quick note, so nothing you say is lost.</p>
+  <p class="hint">Anything that isn't a command is saved as a quick note in FieldNotes, so nothing you say is lost. Say "new problem ..." for a problem note.</p>
 </div>
+</section>
+
+<section class="view" id="v-hub">
+<div class="card"><h2>This phone</h2><div id="me" class="hint"></div></div>
+<div class="card"><h2>Home hub</h2>
+  <p class="hint">The always-on JASPER at home (the Pi to start). Every device will share its memory and it decides which device acts.</p>
+  <div class="row"><input class="addr" id="hubaddr" placeholder="Hub address, e.g. 192.168.1.20" inputmode="url" autocomplete="off"></div>
+  <div class="row"><button id="hubcheck">Check hub</button></div>
+  <p class="hint" id="hubres"></p>
+</div>
+<div class="card"><h2>Apps using JASPER</h2>
+  <div class="dev"><div><b>Field Station</b><span>Pi and phone. Talks to JASPER once apps can pair (next step). Until then it shares notes with JASPER through FieldNotes.</span></div></div>
+  <p class="hint">Each app or device will connect once with a code, and you can switch any of them off here.</p>
+</div>
+<div class="card"><h2>Network watch <span class="warn" style="font-size:14px">(coming)</span></h2>
+  <p class="hint">JASPER on the hub will watch your home network: tell you when a new device joins, list what each device talks to, and flag lookups of known bad sites. Needs the Pi hub, because a phone can't see other devices' traffic. See Devices for what's on your network right now.</p>
+</div>
+</section>
+
+<section class="view" id="v-devices">
+<div class="card"><h2>Devices on your network</h2>
+  <p class="hint">Finds devices that announce themselves: JASPER nodes, speakers, TVs, printers, smart home gear, computers. Connect to your home Wi-Fi first.</p>
+  <div class="row"><button class="main" id="scan">Find devices</button></div>
+  <div id="devs" style="margin-top:10px"></div>
+</div>
+</section>
 
 <div class="foot"><span id="ver"></span><br><button id="updates">Check for updates</button></div>
 
@@ -62,7 +101,7 @@ button:disabled{opacity:.5}
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 // In a desktop browser (for trying the page out) there's no app; a stand-in answers instead.
-const J = window.J || {appVersion: () => "browser", folder: () => "FieldNotes", pickFolder() {}, start: () => setTimeout(() => onReady('{"version":"dev","node":{"id":"browser"}}'), 50),
+const J = window.J || {checkHub: a => setTimeout(() => onHub('{"ok":false}'), 100), findDevices: s => setTimeout(() => onDevices(JSON.stringify([{name: "Living Room TV", kind: "Chromecast / Google speaker or TV", type: "_googlecast._tcp", host: "192.168.1.31", port: 8009}, {name: "fieldstation", kind: "JASPER node", type: "_jasper._tcp", host: "192.168.1.20", port: 5277}])), 200), appVersion: () => "browser", folder: () => "FieldNotes", pickFolder() {}, start: () => setTimeout(() => onReady('{"version":"dev","node":{"id":"browser"}}'), 50),
   ask: t => setTimeout(() => onAnswer(JSON.stringify({action: "help", reply: "(browser) You said: " + t, ok: true}), ""), 150),
   listen() {}, say() {}, hush() {}, speakOn: () => true, setSpeak() {}, isAssistant: () => false, makeAssistant() {}, openReleases() {}, toast: m => console.log(m)};
 const store = {
@@ -131,6 +170,57 @@ window.onVoice = text => {
   ask(text);
 };
 window.onFolder = render;
+
+// ----- tabs
+function show(v) {
+  document.querySelectorAll(".view").forEach(x => x.classList.toggle("show", x.id === "v-" + v));
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("sel", b.dataset.v === v));
+  if (v === "hub") renderHub();
+  window.scrollTo(0, 0);
+}
+$("#tabs").onclick = e => { const b = e.target.closest("[data-v]"); if (b) show(b.dataset.v) };
+
+// ----- hub
+function renderHub() {
+  $("#me").innerHTML = info && !info.error
+    ? `JASPER ${esc(info.version)}, node <b>${esc(info.node.name)}</b> (${esc(info.node.id)})<br>Notes: ${esc(J.folder() || "not picked yet")}<br>Phone assistant: ${J.isAssistant() ? "yes" : "no"}`
+    : "Starting...";
+  $("#hubaddr").value = store.get("hub", "");
+}
+$("#hubcheck").onclick = () => {
+  const a = $("#hubaddr").value.trim();
+  if (!a) { J.toast("Type the hub's address first"); return }
+  store.set("hub", a); $("#hubres").textContent = "Checking..."; J.checkHub(a);
+};
+window.onHub = json => {
+  let r; try { r = JSON.parse(json) } catch (e) { r = {ok: false} }
+  $("#hubres").innerHTML = r.ok
+    ? `<span class="ok">Connected:</span> JASPER ${esc(r.version)}, node <b>${esc(r.node && r.node.name)}</b>`
+    : `<span class="warn">No answer.</span> Is the hub on, and is its JASPER open to the home network? (On the Pi that's the next step: today it only answers apps on the Pi itself.)`;
+};
+
+// ----- devices
+let devs = [];
+$("#scan").onclick = () => {
+  if (!J.findDevices) { J.toast("Only in the app"); return }
+  $("#scan").disabled = true; $("#scan").textContent = "Looking... (8 seconds)"; $("#devs").innerHTML = "";
+  J.findDevices(8);
+};
+window.onDevices = json => {
+  try { devs = JSON.parse(json) } catch (e) { devs = [] }
+  $("#scan").disabled = false; $("#scan").textContent = "Find devices again";
+  const jas = devs.filter(d => d.type && d.type.startsWith("_jasper"));
+  const rest = devs.filter(d => !(d.type && d.type.startsWith("_jasper")));
+  const row = (d, hub) => `<div class="dev"><div><b>${esc(d.name)}</b><span>${esc(d.kind)}${d.host ? " | " + esc(d.host) + (d.port ? ":" + d.port : "") : ""}</span></div>${hub && d.host ? `<button data-hub="${esc(d.host)}">Use as hub</button>` : ""}</div>`;
+  $("#devs").innerHTML = devs.length
+    ? (jas.length ? `<p class="hint ok">JASPER nodes</p>` + jas.map(d => row(d, true)).join("") : "")
+      + `<p class="hint">${devs.length} found. Devices that don't announce themselves won't show here yet; the hub's network watch will see those.</p>` + rest.map(d => row(d, false)).join("")
+    : `<p class="hint">Nothing found. Are you on your home Wi-Fi?</p>`;
+};
+document.body.addEventListener("click", e => {
+  const h = e.target.closest("[data-hub]");
+  if (h) { store.set("hub", h.dataset.hub); show("hub"); $("#hubcheck").click() }
+});
 window.onResume = render;
 
 $("#talk").onclick = () => { listening = true; render(); J.listen() };

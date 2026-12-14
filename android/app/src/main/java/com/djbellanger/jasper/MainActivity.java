@@ -229,6 +229,17 @@ public class MainActivity extends Activity {
             });
         }
 
+        /** Looks for devices on the home network for `seconds`, then calls onDevices(json). */
+        @JavascriptInterface public void findDevices(int seconds) {
+            runOnUiThread(() -> new Scan(MainActivity.this).run(Math.max(3, Math.min(seconds, 20)),
+                    json -> js("window.onDevices && onDevices(" + JSONObject.quote(json) + ")")));
+        }
+
+        /** Checks a JASPER node at an address, then calls onHub(json). */
+        @JavascriptInterface public void checkHub(String address) {
+            new Thread(() -> js("window.onHub && onHub(" + JSONObject.quote(Hub.info(address)) + ")")).start();
+        }
+
         @JavascriptInterface public void toast(String msg) {
             runOnUiThread(() -> Toast.makeText(MainActivity.this, msg, Toast.LENGTH_SHORT).show());
         }

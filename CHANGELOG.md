@@ -12,6 +12,9 @@ full release; without one, app builds are test pre-releases.
 - Phone assistant: long-press power (or swipe up from a bottom corner) opens a JASPER panel over any app. It listens, answers out loud and closes itself. Voice typing in other apps keeps using the phone's usual speech service
 - "start timer" sets a timer in the phone's clock app
 - **Check for updates** opens the JASPER releases page
+- **Hub** tab: this phone's JASPER node, the home hub's address with a **Check hub** button, the apps using JASPER, and what's coming for network watch
+- **Devices** tab: **Find devices** lists what's on your home network that announces itself (JASPER nodes, speakers, TVs, printers, smart home gear, computers) with their addresses. A JASPER node found there can be made the hub in one tap
+- Preview builds publish even before the app's signing key is set up
 
 ## Engine v0.3.0 (2026-12-14)
 
