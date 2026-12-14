@@ -21,34 +21,22 @@ mic -> [STT] -> text -> [parser] -> command -> [actions] -> result -> [TTS] -> s
 5. **Log every command.** Text heard, command matched, result, confidence. Stored locally, used to measure accuracy over time.
 6. **Works with old files.** Reads the Field Station note and settings formats as they are. Never changes them.
 
-## How the Field Station uses it (decided Dec 14)
+## How apps use it (decided Dec 14, replaces the add-on plan)
 
-- **Optional add-on.** The Field Station tries `import jasper`. If it isn't installed, voice features stay hidden and the app works exactly as today.
-- **Install on the Pi:** clone this repo to `~/jasper` (public, so no keys needed). The Field Station UPDATE button pulls both repos.
-- **Host API (sketch):**
+JASPER is its own program on every device (a **node**), and apps talk to it through one API instead of
+carrying it. New JASPER skills then reach every app without updating the apps. The full spec is
+[NODE.md](NODE.md).
 
-```python
-from jasper import Engine
-
-engine = Engine(notes_dir="~/FieldNotes")
-result = engine.handle_text("read my loops")
-result.action   # "read_loops"
-result.reply    # "You have 3 open loops. Oldest is the car low beams, 2 days."
-result.data     # structured data the host can show on screen
-```
-
-- Speech-to-text and text-to-speech sit behind small adapter classes (`Listener`, `Speaker`), so Vosk, Piper or espeak-ng can be swapped without touching the parser.
-
-## How the phone app uses it (decided Dec 14)
-
-- **Same engine, not a copy.** The Android app runs this Python package inside the app (Chaquopy). Its build
-  pulls this repo, so a new command here reaches the phone with the next app build. No second version to keep
-  in step.
-- **Storage:** the phone can't give the engine a folder path, so it passes a small store object
-  (`names`, `read`, `write`) that goes through the folder the app already has permission for.
-- **Clock:** the phone passes the current local time in, so times match the phone's clock and time zone.
-- **What the phone adds:** a JASPER tab (type or talk, replies shown and spoken aloud), a JASPER home screen
-  tile that goes straight to listening, and `start timer` uses the same alarm as Spin.
+- **Pi:** JASPER runs as a background service (`python3 -m jasper serve`, started at boot). Field Station on
+  the Pi asks it over `127.0.0.1:5277`. Until Field Station is switched over (NODE.md step 4), it still loads
+  JASPER from `~/jasper` directly.
+- **Phone:** a separate **JASPER app** (this repo, `android/`) runs the engine, the assistant panel and later
+  the wake word. Field Station on the phone becomes a client. Until then, test builds of Field Station carry
+  the engine inside (Chaquopy), which is how the assistant panel is being tried out.
+- **Storage:** a node reads and writes the notes through a store object (`names`, `read`, `write`), so it
+  works on a plain folder (Pi, computer) and on Android's folder access (phone).
+- Speech-to-text and text-to-speech sit behind small adapters, so Vosk, Piper or espeak-ng can be swapped
+  without touching the parser.
 
 ## JASPER as the phone's assistant (spec, Dec 14)
 
@@ -125,6 +113,8 @@ apps that come with the phone. So the wake word needs our own listener (below).
 **Goal:** one JASPER on every personal device (Pi, phone, laptop, later a robot and more), with the same memory everywhere, so the assistant is always with you.
 
 ### Who does what
+
+See [NODE.md](NODE.md) for the node and API spec that builds this.
 
 | Layer | Job | Today |
 |---|---|---|
