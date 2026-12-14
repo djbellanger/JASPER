@@ -94,6 +94,13 @@ h2{font-size:22px;font-weight:600;margin:8px 0 4px}
 #side .lbl{color:var(--dim);font-size:12.5px;letter-spacing:.08em;text-transform:uppercase;padding:14px 14px 4px}
 #side .grow{flex:1}
 #side .ver{color:var(--dim);font-size:12.5px;padding:8px 14px 0}
+#upd{position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top));z-index:7;background:var(--raise);border:1px solid var(--accent);
+  border-radius:18px;padding:14px 16px;display:none;box-shadow:0 8px 30px rgba(0,0,0,.5)}
+#upd.show{display:block}
+#upd b{display:block}#upd p{color:var(--mid);font-size:14px;margin:4px 0 10px;white-space:pre-wrap;max-height:30vh;overflow:auto}
+#upd .row{display:flex;gap:8px}
+.barwrap{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:8px 0 4px}
+.barwrap i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
 </style>
 </head>
 <body>
@@ -144,6 +151,7 @@ h2{font-size:22px;font-weight:600;margin:8px 0 4px}
   </div>
 </footer>
 
+<div id="upd" role="dialog" aria-live="polite"></div>
 <div id="scrim"></div>
 <nav id="side" aria-label="Sidebar">
   <div class="brand"><svg viewBox="0 0 108 108"><path stroke="#4FD1FF" stroke-width="5" fill="none" d="M54,27a27,27 0,1 1,0 54a27,27 0,1 1,0 -54z"/><path fill="#E6F1FF" d="M56,38h7v24c0,8 -5,12 -12,12c-6,0 -10,-3 -11,-9l7,-1.5c0.5,3 2,4 4,4c3,0 5,-2 5,-6z"/></svg><b>JASPER</b></div>
@@ -155,7 +163,7 @@ h2{font-size:22px;font-weight:600;margin:8px 0 4px}
   <div class="lbl">Settings</div>
   <button class="item" id="s-assist"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Phone assistant<small id="s-assist-s"></small></button>
   <button class="item" id="s-folder"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Notes folder<small id="s-folder-s"></small></button>
-  <button class="item" id="s-updates"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Check for updates</button>
+  <button class="item" id="s-updates"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Update app<small id="s-upd-s"></small></button>
   <span class="grow"></span>
   <div class="ver" id="ver"></div>
 </nav>
@@ -281,7 +289,34 @@ $("#s-new").onclick = newChat;
 $("#s-cc").onclick = () => J.toast("Command center comes later: one screen for every device and app");
 $("#s-assist").onclick = () => { closeMenu(); J.makeAssistant() };
 $("#s-folder").onclick = () => { closeMenu(); J.pickFolder() };
-$("#s-updates").onclick = () => { closeMenu(); J.openReleases() };
+$("#s-updates").onclick = () => { closeMenu(); checkUpdate() };
+
+// ----- update (for quick testing; goes away once JASPER is finished)
+let updUrl = "";
+function upd(html) { $("#upd").innerHTML = html; $("#upd").classList.toggle("show", !!html) }
+function checkUpdate() {
+  if (!J.checkUpdate) { J.openReleases(); return }
+  upd(`<b>Checking for updates...</b>`);
+  J.checkUpdate();
+}
+window.onUpdateInfo = r => {
+  if (r.error) { upd(`<b>Couldn't check</b><p>${esc(r.error)}</p><div class="row"><button class="btn ghost" data-upd="close">OK</button></div>`); return }
+  if (!r.available) { upd(`<b>You're up to date</b><p>JASPER app ${esc(r.current)}</p><div class="row"><button class="btn ghost" data-upd="close">OK</button></div>`); return }
+  updUrl = r.url;
+  upd(`<b>JASPER ${esc(r.version)} is ready</b><p>${esc(r.notes || "")}</p><div class="row"><button class="btn" data-upd="go">Download and install</button><button class="btn ghost" data-upd="close">Later</button></div>`);
+};
+window.onUpdateProgress = p => {
+  if (!$("#upd .barwrap")) upd(`<b>Downloading...</b><div class="barwrap"><i></i></div>`);
+  $("#upd .barwrap i").style.width = p + "%";
+};
+window.onUpdateReady = () => upd(`<b>Installer opened</b><p>Tap Update there. If it says the app isn't compatible, this phone has a preview build: uninstall JASPER once, then install the new one.</p><div class="row"><button class="btn ghost" data-upd="close">OK</button></div>`);
+window.onUpdateError = m => upd(`<b>Update didn't finish</b><p>${esc(m)}</p><div class="row"><button class="btn ghost" data-upd="close">OK</button></div>`);
+document.addEventListener("click", e => {
+  const u = e.target.closest("[data-upd]");
+  if (!u) return;
+  if (u.dataset.upd === "go") { upd(`<b>Downloading...</b><div class="barwrap"><i></i></div>`); J.downloadUpdate(updUrl) }
+  else upd("");
+});
 // Swipe from the left edge to open, swipe left to close
 let tx = null, ty = 0;
 document.addEventListener("touchstart", e => { const t = e.touches[0]; tx = (isOpen() || t.clientX < 28) ? t.clientX : null; ty = t.clientY }, {passive: true});
@@ -292,7 +327,7 @@ document.addEventListener("touchend", e => {
   if (dy < 60 && dx < -60 && isOpen()) closeMenu();
   tx = null;
 }, {passive: true});
-window.nativeBack = () => { if (isOpen()) { closeMenu(); return true } if (view !== "chat") { show("chat"); return true } return false };
+window.nativeBack = () => { if ($("#upd").classList.contains("show")) { upd(""); return true } if (isOpen()) { closeMenu(); return true } if (view !== "chat") { show("chat"); return true } return false };
 
 // ----- hub
 function renderHub() {
@@ -338,7 +373,7 @@ document.body.addEventListener("click", e => {
   if (e.target.id === "pick") J.pickFolder();
   if (e.target.id === "make") J.makeAssistant();
 });
-$("#ver").textContent = "JASPER app " + J.appVersion();
+$("#ver").textContent = "JASPER app " + (J.buildVersion ? J.buildVersion() : J.appVersion());
 render();
 J.start();
 })();

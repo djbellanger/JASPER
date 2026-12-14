@@ -35,6 +35,7 @@ public class MainActivity extends Activity {
     TextToSpeech tts;
     boolean ttsReady;
     String ttsWaiting;
+    boolean pendingInstall;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -73,6 +74,38 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (pageReady) js("window.onResume && onResume()");
+        if (pendingInstall) {
+            if (getPackageManager().canRequestPackageInstalls()) installUpdate();
+            else {
+                pendingInstall = false;
+                js("window.onUpdateError && onUpdateError('Installs from JASPER are still off. Tap Update again to retry.')");
+            }
+        }
+    }
+
+    /** Opens Android's installer on the downloaded update. The first time, Android asks to allow installs from JASPER. */
+    void installUpdate() {
+        if (!getPackageManager().canRequestPackageInstalls()) {
+            pendingInstall = true;
+            Toast.makeText(this, "Allow JASPER to install updates, then go back", Toast.LENGTH_LONG).show();
+            try {
+                startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+            } catch (ActivityNotFoundException e) {
+                pendingInstall = false;
+                js("window.onUpdateError && onUpdateError('Open Settings and allow JASPER to install apps')");
+            }
+            return;
+        }
+        pendingInstall = false;
+        Intent i = new Intent(Intent.ACTION_VIEW);
+        i.setDataAndType(UpdateProvider.uri(), UpdateProvider.APK);
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            startActivity(i);
+            js("window.onUpdateReady && onUpdateReady()");
+        } catch (ActivityNotFoundException e) {
+            js("window.onUpdateError && onUpdateError('No installer found on this phone')");
+        }
     }
 
     @Override
@@ -256,6 +289,26 @@ public class MainActivity extends Activity {
         /** Checks a JASPER node at an address, then calls onHub(json). */
         @JavascriptInterface public void checkHub(String address) {
             new Thread(() -> js("window.onHub && onHub(" + JSONObject.quote(Hub.info(address)) + ")")).start();
+        }
+
+        /** "0.1.0 (build 5)" */
+        @JavascriptInterface public String buildVersion() { return Updater.version(MainActivity.this); }
+
+        /** Answers through onUpdateInfo(info): {current, available, version, url, notes, error}. */
+        @JavascriptInterface public void checkUpdate() {
+            new Thread(() -> js("window.onUpdateInfo && onUpdateInfo(" + Updater.check(MainActivity.this, true) + ")")).start();
+        }
+
+        /** Downloads with onUpdateProgress(percent), then opens the installer. */
+        @JavascriptInterface public void downloadUpdate(String url) {
+            new Thread(() -> {
+                try {
+                    Updater.download(MainActivity.this, url, p -> js("window.onUpdateProgress && onUpdateProgress(" + p + ")"));
+                    runOnUiThread(MainActivity.this::installUpdate);
+                } catch (Exception e) {
+                    js("window.onUpdateError && onUpdateError(" + JSONObject.quote(Updater.friendly(e)) + ")");
+                }
+            }).start();
         }
 
         @JavascriptInterface public void toast(String msg) {
