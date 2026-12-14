@@ -27,7 +27,7 @@ import java.util.ArrayList;
 
 /** JASPER's own screen (assets/index.html): set up, chat, talk. The page calls window.J (Bridge below). */
 public class MainActivity extends Activity {
-    static final int REQ_FOLDER = 1, REQ_VOICE = 2, REQ_MIC = 3;
+    static final int REQ_FOLDER = 1, REQ_VOICE = 2, REQ_MIC = 3, REQ_CONTACTS = 4;
     static final String RELEASES = "https://github.com/djbellanger/JASPER/releases";
 
     WebView web;
@@ -40,6 +40,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        Actions.watchTorch(getApplicationContext());
         getWindow().setStatusBarColor(Look.BG);
         getWindow().setNavigationBarColor(Look.BG);
         web = new WebView(this);
@@ -224,7 +225,13 @@ public class MainActivity extends Activity {
                 String json = Brain.ask(MainActivity.this, text, "jasper-app");
                 String note = "";
                 try {
-                    note = Actions.run(new JSONObject(json), MainActivity.this::startActivity);
+                    JSONObject r = new JSONObject(json);
+                    note = Actions.run(MainActivity.this, r, MainActivity.this::startActivity);
+                    if (r.optBoolean("needs_contacts")) {
+                        r.put("reply", "Allow contacts, then ask again.");
+                        runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.READ_CONTACTS}, REQ_CONTACTS));
+                    }
+                    json = r.toString();
                 } catch (Exception ignored) { }
                 js("window.onAnswer && onAnswer(" + JSONObject.quote(json) + "," + JSONObject.quote(note) + ")");
             }).start();

@@ -79,7 +79,7 @@ apps that come with the phone. So the wake word needs our own listener (below).
 - **Stop** while listening ends listening and acts on nothing ("Stopped. Tap Talk again."). Stop while
   speaking cuts the reply short. Either way the panel stays open and closes itself after 6 seconds.
 
-### Phone commands (stage D, Proposed)
+### Phone commands (stage D, decided Dec 14)
 
 Five new allow-list commands. The engine works out what was asked. The phone does it and writes the final
 reply, because only the phone knows if it worked. On a host that can't do them (the Pi, a laptop), the

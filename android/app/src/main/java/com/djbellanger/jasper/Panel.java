@@ -53,6 +53,7 @@ public class Panel extends VoiceInteractionSession {
     @Override
     public void onCreate() {
         super.onCreate();
+        Actions.watchTorch(getContext().getApplicationContext());
         tts = new TextToSpeech(getContext(), s -> main.post(() -> {
             ttsReady = s == TextToSpeech.SUCCESS;
             if (ttsPending != null) {
@@ -311,14 +312,23 @@ public class Panel extends VoiceInteractionSession {
 
     private void answer(String json) {
         String say = "Something went wrong.";
+        boolean leave = false, quiet = false;
         try {
             JSONObject r = new JSONObject(json);
+            Actions.run(getContext(), r, this::startAssistantActivity);   // phone commands rewrite the reply
             say = r.optString("reply", say);
-            Actions.run(r, this::startAssistantActivity);
+            leave = r.optBoolean("leave");
+            quiet = r.optBoolean("quiet");
         } catch (Exception ignored) { }
+        if (leave) {   // another app opened (phone app, an app by name): get out of its way
+            hide();
+            return;
+        }
         status.setText("");
         set(reply, say);
-        if (speakOn(getContext()) && ttsReady) {
+        if (quiet) {   // music: show it, don't talk over it
+            main.postDelayed(autoClose, 3000);
+        } else if (speakOn(getContext()) && ttsReady) {
             busy(true);
             tts.speak(say, TextToSpeech.QUEUE_FLUSH, null, "jasper");   // closes 2.5 s after it finishes
         } else if (speakOn(getContext()) && tts != null) {

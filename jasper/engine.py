@@ -10,6 +10,7 @@ import difflib
 import json
 import os
 import random
+import re
 import time
 from dataclasses import dataclass, field
 
@@ -32,12 +33,23 @@ COMMANDS = [
     ("what_next", ["what's next", "whats next", "what is next", "what now", "what should i do",
                    "what do i do now", "what do i do", "next up", "what's now", "what am i doing"]),
     ("read_loops", ["read my loops", "read loops", "open loops", "my loops", "how many loops",
-                    "what's open", "whats open", "read my open loops"]),
+                    "what's open", "whats open", "read my open loops", "open my loops", "open my open loops"]),
     ("new_problem", ["new problem", "problem note", "new problem note", "log a problem", "problem"]),
     ("quick_note", ["quick note", "new note", "take a note", "note that", "note", "remember that", "remember"]),
     ("close_loop", ["close loop", "close the loop", "close", "mark done", "finished", "done with"]),
     ("spin", ["spin", "give me something", "give me a task", "pick something", "one thing"]),
     ("start_timer", ["start timer", "start a timer", "set a timer", "set timer", "timer"]),
+    # Phone commands (docs/DESIGN.md, stage D): the engine works out what was asked, the phone does it.
+    ("set_alarm", ["set an alarm", "set alarm", "set the alarm", "set my alarm", "alarm", "wake me up", "wake me"]),
+    ("call", ["call", "phone", "dial"]),
+    ("open_app", ["open", "launch", "start", "open the app", "open app"]),
+    ("flashlight", ["flashlight", "torch", "turn on the flashlight", "turn off the flashlight",
+                    "turn on flashlight", "turn off flashlight", "turn the flashlight on", "turn the flashlight off",
+                    "turn on the torch", "turn off the torch", "turn on torch", "turn off torch",
+                    "switch on the flashlight", "switch off the flashlight"]),
+    ("music", ["play music", "play", "pause", "pause music", "pause the music", "stop music", "stop the music",
+               "resume", "resume music", "unpause", "next song", "next track", "skip", "skip song",
+               "skip this song", "previous song", "previous track", "last song", "go back a song"]),
     ("help", ["help", "what can you do", "what can i say", "commands"]),
 ]
 
@@ -59,6 +71,65 @@ def _match(text: str):
     return best[0], subject
 
 
+_HOURS = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve".split())}
+_MIN_ONES = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve "
+                                        "thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split())}
+_MIN_TENS = {"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50}
+
+
+def _alarm_time(subject: str, now: datetime.datetime):
+    """(hour, minute) in 24 h for "6 30", "630", "7 am", "seven thirty pm", "noon". None if there's no time.
+    Without am/pm it's the next time that clock time comes up: "7" at 10 pm is 7 am."""
+    w = subject.replace("a m", "am").replace("p m", "pm").replace("o'clock", "").replace("oclock", "").split()
+    ampm = None
+    if "am" in w or "morning" in w:
+        ampm = "am"
+    elif "pm" in w or any(x in w for x in ("tonight", "evening", "afternoon")):
+        ampm = "pm"
+    if "noon" in w or "midday" in w:
+        return 12, 0
+    if "midnight" in w:
+        return 0, 0
+    nums = [x for x in w if x.isdigit()]
+    if nums:
+        first = nums[0]
+        if len(first) in (3, 4):
+            h, m = int(first) // 100, int(first) % 100
+        else:
+            h, m = int(first), int(nums[1]) if len(nums) > 1 else 0
+    else:
+        hours = [i for i, x in enumerate(w) if x in _HOURS]
+        if not hours:
+            return None
+        i = hours[0]
+        h, m = _HOURS[w[i]], 0
+        rest = w[i + 1:]
+        if rest and rest[0] in ("oh", "o") and len(rest) > 1 and rest[1] in _MIN_ONES:
+            m = _MIN_ONES[rest[1]]
+        elif rest and rest[0] in _MIN_TENS:
+            m = _MIN_TENS[rest[0]] + (_MIN_ONES[rest[1]] if len(rest) > 1 and rest[1] in _MIN_ONES
+                                      and _MIN_ONES[rest[1]] < 10 else 0)
+        elif rest and rest[0] in _MIN_ONES:
+            m = _MIN_ONES[rest[0]]
+    if not (0 <= h <= 23 and 0 <= m <= 59):
+        return None
+    if ampm:
+        if not 1 <= h <= 12:
+            return None
+        h = h % 12 + (12 if ampm == "pm" else 0)
+        return h, m
+    if h > 12 or h == 0:
+        return h, m
+    # No am/pm: whichever of the two comes up next
+    mins_now = now.hour * 60 + now.minute
+    best = None
+    for cand in (h % 12, h % 12 + 12):
+        wait = (cand * 60 + m - mins_now - 1) % (24 * 60)
+        if best is None or wait < best[0]:
+            best = (wait, cand)
+    return best[1], m
+
+
 class Engine:
     def __init__(self, notes_dir="~/FieldNotes", log_path: str = None, now=None, rng=None):
         """notes_dir: the notes folder, or a store object (see notes.FolderStore) for hosts without a plain folder.
@@ -76,6 +147,7 @@ class Engine:
             r = Result("none", "I didn't catch that.", heard=heard, ok=False)
         else:
             action, subject = _match(t)
+            self._said = t
             if action is None:
                 # anything that isn't a command becomes a quick note, so nothing said is lost
                 r = self.quick_note(heard.strip(), fallback=True)
@@ -179,9 +251,54 @@ class Engine:
             minutes = min(180, (n or 1) * 60)
         return Result("start_timer", f"Timer set for {words.duration(minutes)}.", {"minutes": minutes})
 
+    # ----- phone commands: the phone does them and writes the final reply. Other hosts show this one.
+    PHONE_ONLY = "That only works on the phone."
+
+    def set_alarm(self, subject="") -> Result:
+        t = _alarm_time(subject, self.now())
+        if not t:
+            return Result("set_alarm", "What time?", {}, ok=False)
+        h, m = t
+        return Result("set_alarm", self.PHONE_ONLY,
+                      {"phone": True, "hour": h, "minute": m, "say": words.say_time(f"{h}:{m:02d}")})
+
+    def call(self, subject="") -> Result:
+        who = re.sub(r"^(?:up |to )", "", subject).strip()
+        if not who:
+            return Result("call", "Who should I call?", {}, ok=False)
+        digits = re.sub(r"\D", "", who)
+        data = {"phone": True, "who": who}
+        if re.fullmatch(r"[\d ]+", who) and len(digits) >= 3:
+            data["number"] = digits
+        return Result("call", self.PHONE_ONLY, data)
+
+    def open_app(self, subject="") -> Result:
+        app = re.sub(r"\s*\bapp$", "", subject).strip()
+        if not app:
+            return Result("open_app", "Which app?", {}, ok=False)
+        return Result("open_app", self.PHONE_ONLY, {"phone": True, "app": app})
+
+    def flashlight(self, subject="") -> Result:
+        w = getattr(self, "_said", subject).split()
+        state = "off" if "off" in w else "on" if "on" in w else "toggle"
+        return Result("flashlight", self.PHONE_ONLY, {"phone": True, "state": state})
+
+    def music(self, subject="") -> Result:
+        w = getattr(self, "_said", subject).split()
+        if w and w[0] in ("pause", "stop"):
+            key = "pause"
+        elif w and w[0] in ("next", "skip"):
+            key = "next"
+        elif w and w[0] in ("previous", "last", "go"):
+            key = "previous"
+        else:
+            key = "play"
+        return Result("music", self.PHONE_ONLY, {"phone": True, "key": key})
+
     def help(self, subject="") -> Result:
         return Result("help", "Try: what's next, read my loops, new problem, quick note, close loop, spin, "
-                              "or start timer. Anything else I'll save as a note.",
+                              "or start timer. On the phone: set an alarm, call, open an app, flashlight, "
+                              "and play, pause or skip music. Anything else I'll save as a note.",
                       {"commands": [a for a, _ in COMMANDS]})
 
     # ----- helpers

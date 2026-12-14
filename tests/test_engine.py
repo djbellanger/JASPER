@@ -114,6 +114,71 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(self.say("start timer").data["minutes"], 10)
         self.assertEqual(self.say("timer one hour").reply, "Timer set for 1 hour.")
 
+    def test_alarm(self):
+        def at(t):
+            r = self.say(t)
+            self.assertEqual(r.action, "set_alarm", t)
+            return (r.data["hour"], r.data["minute"]) if r.ok else None
+        self.assertEqual(at("set an alarm for 6:30"), (18, 30))     # 7:55 am now, so 6:30 next is pm
+        self.assertEqual(at("set an alarm for 6:30 am"), (6, 30))
+        self.assertEqual(at("wake me up at 7 a.m."), (7, 0))
+        self.assertEqual(at("alarm 5 45 pm"), (17, 45))
+        self.assertEqual(at("set alarm 630"), (18, 30))
+        self.assertEqual(at("set an alarm for seven thirty pm"), (19, 30))
+        self.assertEqual(at("set an alarm for six forty five in the morning"), (6, 45))
+        self.assertEqual(at("alarm for seven oh five"), (19, 5))
+        self.assertEqual(at("alarm 8"), (8, 0))      # 8 am comes up first
+        self.assertEqual(at("alarm for 17:15"), (17, 15))
+        self.assertEqual(at("alarm 12 pm"), (12, 0))
+        self.assertEqual(at("alarm 12 am"), (0, 0))
+        self.assertEqual(at("alarm at noon"), (12, 0))
+        self.assertIsNone(at("set an alarm"))
+        self.assertEqual(self.say("set an alarm").reply, "What time?")
+        r = self.say("set an alarm for 6:30 am")
+        self.assertEqual((r.reply, r.data["say"], r.data["phone"]), ("That only works on the phone.", "6:30 AM", True))
+
+    def test_alarm_without_am_pm_at_night(self):
+        eng = Engine(self.d, log_path=self.log, now=lambda: datetime.datetime(2026, 12, 14, 22, 0))
+        self.assertEqual(eng.handle_text("alarm for 7").data["hour"], 7)
+        self.assertEqual(eng.handle_text("alarm for 11").data["hour"], 23)
+
+    def test_call(self):
+        r = self.say("call Sam")
+        self.assertEqual((r.action, r.data["who"]), ("call", "sam"))
+        self.assertNotIn("number", r.data)
+        self.assertEqual(self.say("phone 555 1234").data["number"], "5551234")
+        self.assertFalse(self.say("call").ok)
+        self.assertEqual(len(self.files()), 4)
+
+    def test_open_app(self):
+        self.assertEqual(self.say("open Spotify").data["app"], "spotify")
+        self.assertEqual(self.say("launch the camera app").data["app"], "camera")
+        self.assertEqual(self.say("open loops").action, "read_loops")
+        self.assertEqual(self.say("open my loops").action, "read_loops")
+        self.assertEqual(self.say("start timer").action, "start_timer")
+        self.assertFalse(self.say("open").ok)
+
+    def test_flashlight(self):
+        st = lambda t: self.say(t).data["state"]
+        self.assertEqual(st("flashlight on"), "on")
+        self.assertEqual(st("turn off the flashlight"), "off")
+        self.assertEqual(st("turn the flashlight on"), "on")
+        self.assertEqual(st("torch"), "toggle")
+        self.assertEqual(st("flashlight"), "toggle")
+        r = self.say("turn on the lights")         # lights are not the flashlight
+        self.assertEqual(r.action, "quick_note")
+
+    def test_music(self):
+        key = lambda t: (self.say(t).action, self.say(t).data["key"])
+        self.assertEqual(key("play music"), ("music", "play"))
+        self.assertEqual(key("pause"), ("music", "pause"))
+        self.assertEqual(key("stop the music"), ("music", "pause"))
+        self.assertEqual(key("resume"), ("music", "play"))
+        self.assertEqual(key("next song"), ("music", "next"))
+        self.assertEqual(key("skip"), ("music", "next"))
+        self.assertEqual(key("previous song"), ("music", "previous"))
+        self.assertEqual(key("go back a song"), ("music", "previous"))
+
     def test_nothing_heard(self):
         self.assertEqual(self.say("  jasper ").action, "none")
         self.assertEqual(len(self.files()), 4)

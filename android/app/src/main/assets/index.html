@@ -247,7 +247,7 @@ window.onAnswer = (json, note) => {
   let r;
   try { r = JSON.parse(json) } catch (e) { r = {reply: "Something went wrong.", ok: false} }
   add({who: "j", text: r.reply || "...", ok: r.ok, note: note || ""});
-  if (J.speakOn() && r.reply) J.say(r.reply);
+  if (J.speakOn() && r.reply && !r.quiet) J.say(r.reply);
   render();
 };
 window.onReady = json => { try { info = JSON.parse(json) } catch (e) { info = {error: "bad"} } render() };

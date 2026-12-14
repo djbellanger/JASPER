@@ -19,6 +19,13 @@ full release; without one, app builds are test pre-releases.
 - The app stays clear of the status bar, navigation bar and keyboard. Back closes the sidebar, then returns to chat
 - Assistant panel redesigned: a floating rounded card above the gesture bar, with the J mark, what you said, JASPER's answer, and pill buttons (Talk again, Open app, Close). No empty gaps while it listens
 - Assistant panel sits a bit higher above the gesture bar. While it listens or talks, the first button is **Stop**: it stops listening without doing anything, or cuts the spoken answer short
+- Phone commands: "set an alarm for 6:30", "call Sam", "open Spotify", "flashlight on" or off, and "play", "pause", "next song" or "previous song" for whatever music app played last. Calls open the phone app with the number ready; you tap call. JASPER asks to see your contacts the first time you say "call"
+
+## Engine v0.4.0 (2026-12-14)
+
+### Added
+- Phone commands: `set_alarm`, `call`, `open_app`, `flashlight`, `music`. The engine works out the time, name, app, on/off or play/pause; the phone does it. Other hosts answer "That only works on the phone."
+- "open my loops" reads your loops
 
 ## Engine v0.3.0 (2026-12-14)
 
