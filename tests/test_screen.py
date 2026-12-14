@@ -37,5 +37,11 @@ class OverlayTest(unittest.TestCase):
         self.ov.draw(self.s, t0 + 10.6)
         self.assertIsNone(self.ov.intro_t0)
 
+    def test_tap_beside_the_card_is_left_for_the_host(self):
+        self.ov.event("answer", {"heard": "x", "reply": "y", "data": {}})
+        self.ov.draw(self.s)
+        self.assertFalse(self.ov.tap((5, 5)))
+        self.assertTrue(self.ov.tap((400, 440)))
+
     def test_tap_does_nothing_when_idle(self):
         self.assertFalse(self.ov.tap())

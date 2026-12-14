@@ -5,7 +5,7 @@ speaker, so every answer is shown instead of spoken. Spec: docs/DESIGN.md, "JASP
     ov = Overlay()
     ov.event(kind, data)      # feed it the Listener's events (on the pygame thread)
     ov.draw(surface)          # last thing each frame; keep redrawing while ov.active
-    ov.tap()                  # a tap anywhere: closes the intro or the card. True if it used the tap.
+    ov.tap(pos)               # closes the intro (any tap) or the card (a tap on it). True if it used the tap.
 
 pygame is only needed by the host; this module imports it when an Overlay is made.
 """
@@ -92,6 +92,7 @@ class Overlay:
         self._last = None
         self._fonts = {}
         self._intro_cache = None
+        self._card_rect = None
 
     # ---- input ----
 
@@ -129,13 +130,14 @@ class Overlay:
         self.intro_t0 = time.monotonic()
         self.intro_out = None
 
-    def tap(self):
+    def tap(self, pos=None):
+        """The intro takes any tap. The card takes a tap on it (or any tap if pos isn't given)."""
         now = time.monotonic()
         if self.intro_t0 is not None:
             if self.intro_out is None:
                 self.intro_out = now
             return True
-        if self.card is not None:
+        if self.card is not None and (pos is None or self._card_rect is None or self._card_rect.collidepoint(pos)):
             self.card["until"] = now
             return True
         return False
@@ -151,7 +153,7 @@ class Overlay:
         dt = 0.05 if self._last is None else _clamp(now - self._last, 0, 0.2)
         self._last = now
         if self.card is not None and now >= self.card["until"]:
-            self.card = None
+            self.card = self._card_rect = None
             self.state = OFF
         want = 0.0 if self.state == OFF else 1.0
         self.shown += (want - self.shown) * _clamp(dt * (6 if want else 3))
@@ -242,7 +244,7 @@ class Overlay:
             card.blit(big.render(line, True, INK), (x, y))
             y += 30
         card.set_alpha(int(255 * fade))
-        surface.blit(card, ((w - cw) // 2, h - ch - 22))
+        self._card_rect = surface.blit(card, ((w - cw) // 2, h - ch - 22))
 
     # ---- the intro ----
 
