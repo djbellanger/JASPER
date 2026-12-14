@@ -1,7 +1,9 @@
 package com.djbellanger.jasper;
 
 import android.content.Context;
+import android.Manifest;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.os.SystemClock;
 
 import org.json.JSONObject;
@@ -223,7 +225,10 @@ final class Wake {
                     .put("mode", mode(c)).put("sens", sensitivity(c))
                     .put("ready", modelReady(c)).put("progress", progress).put("error", error)
                     .put("running", WakeService.running).put("status", WakeService.status)
-                    .put("woke", t[0]).put("empty", t[1]).toString();
+                    .put("woke", t[0]).put("empty", t[1])
+                    .put("mic", c.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+                    .put("voiceService", VoiceService.ready())
+                    .put("heard", WakeService.lastHeard).toString();
         } catch (Exception e) {
             return "{}";
         }

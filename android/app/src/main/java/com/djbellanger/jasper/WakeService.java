@@ -43,6 +43,7 @@ public class WakeService extends Service {
 
     static volatile boolean running;
     static volatile String status = "";
+    static volatile String lastHeard = "";   // the last "hey"/"jasper" it picked up and how sure, for the settings screen
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile boolean alive, paused;
@@ -286,6 +287,8 @@ public class WakeService extends Service {
             if (words == null || words.length() < 2) return;
             JSONObject a = words.getJSONObject(0), b = words.getJSONObject(1);
             String w0 = a.optString("word"), w1 = b.optString("word");
+            lastHeard = w0 + " " + w1 + " (" + Math.round(Math.min(a.optDouble("conf", 0), b.optDouble("conf", 0)) * 100)
+                    + "% sure, " + new java.text.SimpleDateFormat("h:mm a", java.util.Locale.US).format(new java.util.Date()) + ")";
             if (!("hey".equals(w0) || "okay".equals(w0)) || !"jasper".equals(w1)) return;
             double need = Wake.threshold(this);
             if (a.optDouble("conf", 0) < need || b.optDouble("conf", 0) < need) return;

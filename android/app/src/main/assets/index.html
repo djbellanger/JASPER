@@ -77,6 +77,9 @@ h2{font-size:22px;font-weight:600;margin:8px 0 4px}
 .seg button{flex:1 1 auto;min-width:0;border:1px solid var(--line);border-radius:999px;padding:9px 12px;font-size:14.5px;color:var(--mid);white-space:nowrap}
 .seg button.on{background:var(--accent);border-color:var(--accent);color:#04121c;font-weight:600}
 .card h4{font-size:14.5px;margin:14px 0 0;color:var(--ink)}
+.chk{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:14.5px}
+.chk b{width:1.2em;text-align:center}.chk span{flex:1;color:var(--ink)}
+.chk .btn{padding:6px 14px;font-size:13.5px}
 .mbar{height:6px;border-radius:3px;background:var(--raise);overflow:hidden;margin:8px 0}
 .mbar i{display:block;height:100%;background:var(--accent)}
 .dev b{display:block;font-weight:600}.dev span{color:var(--mid);font-size:13.5px}
@@ -392,8 +395,17 @@ function renderAssist() {
   if (w.progress >= 0) st = `<p>Getting the speech model (about 40 MB, one time): ${w.progress}%</p><div class="mbar"><i style="width:${w.progress}%"></i></div>`;
   else if (w.error) st = `<p class="warn">${esc(w.error)}</p><button class="btn ghost" id="as-get">Try again</button>`;
   else if (w.mode && w.mode !== "off" && !w.ready) st = `<p>The speech model isn't on the phone yet.</p><button class="btn ghost" id="as-get">Get it (about 40 MB)</button>`;
-  else if (w.mode && w.mode !== "off") st = `<p><span class="${w.running ? "ok" : "warn"}">${w.running ? "On" : "Not running"}</span>${w.status ? ": " + esc(w.status) : ""}</p>`
-    + (w.running ? "" : "<p>Android only lets it start while JASPER is open. Open JASPER once after a restart.</p>");
+  else if (w.mode && w.mode !== "off") {
+    // Everything Hey Jasper needs, so it's clear where it's stuck
+    const row = (ok, text, fix) => `<div class="chk ${ok ? "ok" : "warn"}"><b>${ok ? "\u2713" : "\u2717"}</b><span>${text}</span>${!ok && fix ? fix : ""}</div>`;
+    st = `<h4>Checklist</h4>`
+      + row(a && w.voiceService, a ? (w.voiceService ? "JASPER is the phone's assistant" : "Assistant is picked, but Android hasn't started it yet. Long-press power once.") : "JASPER isn't the phone's assistant", a ? "" : `<button class="btn ghost" id="as-make2">Set up</button>`)
+      + row(w.mic, w.mic ? "Microphone allowed" : "Microphone not allowed", `<button class="btn ghost" id="as-mic">Allow</button>`)
+      + row(w.ready, "Speech model on the phone")
+      + row(w.running, w.running ? "Listening service running" : "Listening service not running. Android only lets it start while JASPER is open: open JASPER once after a restart.")
+      + `<p>Now: ${esc(w.status || "starting...")}</p>`
+      + `<p>Last heard: ${esc(w.heard || "nothing yet. Say \u201cHey Jasper\u201d now.")}</p>`;
+  }
   $("#as-state").innerHTML = st;
   $("#as-count").textContent = w.woke ? `Woke ${w.woke} time${w.woke === 1 ? "" : "s"} today, ${w.empty || 0} with nothing said.` : "";
 }
@@ -410,7 +422,11 @@ $("#as-sens").onclick = e => {
   const b = e.target.closest("[data-sens]"); if (!b || !J.setWakeSens) return;
   J.setWakeSens(b.dataset.sens); renderAssist();
 };
-document.body.addEventListener("click", e => { if (e.target.id === "as-get") { J.downloadModel(); renderAssist() } });
+document.body.addEventListener("click", e => {
+  if (e.target.id === "as-get") { J.downloadModel(); renderAssist() }
+  if (e.target.id === "as-mic") J.allowMic();
+  if (e.target.id === "as-make2") J.makeAssistant();
+});
 
 // ----- devices
 $("#scan").onclick = () => {

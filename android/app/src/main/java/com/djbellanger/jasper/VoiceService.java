@@ -20,6 +20,11 @@ public class VoiceService extends VoiceInteractionService {
         super.onShutdown();
     }
 
+    /** True while Android runs JASPER as the phone's assistant (needed to open the panel from Hey Jasper). */
+    static boolean ready() {
+        return me != null;
+    }
+
     /** Opens the panel. wake = opened by "Hey Jasper". False if JASPER isn't the phone's assistant. */
     static boolean open(boolean wake) {
         VoiceService s = me;

@@ -316,6 +316,10 @@ public class MainActivity extends Activity {
         /** {mode, sens, ready, progress, error, running, status, woke, empty} */
         @JavascriptInterface public String wakeState() { return Wake.state(MainActivity.this); }
 
+        @JavascriptInterface public void allowMic() {
+            runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_WAKE));
+        }
+
         @JavascriptInterface public void setWakeSens(String s) { Wake.setSensitivity(MainActivity.this, s); }
 
         /** off, always or charging. Returns "" or a short reason it can't be turned on yet. */
