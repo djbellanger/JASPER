@@ -47,6 +47,7 @@ public class Panel extends VoiceInteractionSession {
     private static final long WAKE_CLOSE_MS = 4000;
     private FrameLayout frame;   // holds the card, and the intro on top when it plays
     private WebView intro;       // "introduce yourself": full-screen animation (assets/intro.html)
+    private Portal portal;       // glowing border around the whole screen while JASPER is on
 
     Panel(Context c) {
         super(c);
@@ -69,11 +70,12 @@ public class Panel extends VoiceInteractionSession {
             }
         }));
         tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-            @Override public void onStart(String id) { Wake.talking(); main.post(() -> busy(true)); }
+            @Override public void onStart(String id) { Wake.talking(); main.post(() -> { busy(true); glow(Portal.SPEAKING); }); }
             @Override public void onDone(String id) {
                 Wake.doneTalking();
                 main.post(() -> {
                     busy(false);
+                    glow(Portal.OFF);
                     if (intro == null) main.postDelayed(autoClose, 2500);   // the intro closes itself
                 });
             }
@@ -207,6 +209,9 @@ public class Panel extends VoiceInteractionSession {
         frame = new FrameLayout(getContext());
         frame.addView(root, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
+        portal = new Portal(getContext());
+        frame.addView(portal, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
         return frame;
     }
 
@@ -228,6 +233,7 @@ public class Panel extends VoiceInteractionSession {
         Wake.doneTalking();
         Wake.held = false;
         hideIntro();
+        if (portal != null) portal.stop();
         super.onHide();
     }
 
@@ -264,14 +270,15 @@ public class Panel extends VoiceInteractionSession {
         }
         status.setText("Listening...");
         busy(true);
+        glow(Portal.LISTENING);
         set(heard, "Try \u201cwhat's next\u201d or \u201cnote buy milk\u201d");
         set(reply, "");
         rec.setRecognitionListener(new RecognitionListener() {
             @Override public void onReadyForSpeech(Bundle b) { }
             @Override public void onBeginningOfSpeech() { }
-            @Override public void onRmsChanged(float v) { }
+            @Override public void onRmsChanged(float v) { if (portal != null) portal.level(v); }
             @Override public void onBufferReceived(byte[] b) { }
-            @Override public void onEndOfSpeech() { status.setText("Thinking..."); }
+            @Override public void onEndOfSpeech() { status.setText("Thinking..."); glow(Portal.THINKING); }
             @Override public void onEvent(int t, Bundle b) { }
             @Override public void onPartialResults(Bundle b) {
                 String s = first(b);
@@ -326,6 +333,10 @@ public class Panel extends VoiceInteractionSession {
         intro = null;
     }
 
+    private void glow(int state) {
+        if (portal != null) portal.set(state);
+    }
+
     /** Swaps the first button between Stop (listening or speaking) and Talk again. */
     private void busy(boolean b) {
         busy = b;
@@ -344,10 +355,12 @@ public class Panel extends VoiceInteractionSession {
         ttsPending = null;
         if (tts != null) tts.stop();
         busy(false);
+        glow(Portal.OFF);
         main.postDelayed(autoClose, CLOSE_AFTER_MS);
     }
 
     private void didntCatch() {
+        glow(Portal.OFF);
         if (wake) {   // probably woke by mistake: say nothing, save nothing, close soon
             Wake.countEmpty(getContext());
             wake = false;
@@ -364,6 +377,7 @@ public class Panel extends VoiceInteractionSession {
 
     private void ask(String text) {
         status.setText("Thinking...");
+        glow(Portal.THINKING);
         Context app = getContext().getApplicationContext();
         new Thread(() -> {
             String json = Brain.ask(app, text, "panel");
@@ -389,6 +403,7 @@ public class Panel extends VoiceInteractionSession {
         }
         status.setText("");
         set(reply, say);
+        glow(Portal.OFF);   // speaking turns it back on as the voice starts
         if (showIntro) {   // the intro closes the panel itself; speak over it if Speak replies is on
             showIntro();
             if (speakOn(getContext()) && ttsReady) tts.speak(say, TextToSpeech.QUEUE_FLUSH, null, "jasper");
