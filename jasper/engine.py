@@ -85,6 +85,11 @@ class Engine:
         self._log(r, confidence)
         return r
 
+    def state(self) -> dict:
+        """What JASPER knows right now (schedule and open loops), for screens. Not logged."""
+        return {"now": f"{self.now():%Y-%m-%d %H:%M}", "today": self.what_next().data,
+                "loops": self.notes.open_loops()}
+
     def grammar(self) -> list:
         """Every command phrase, for speech recognizers that take a fixed phrase list (Vosk grammar mode)."""
         return sorted({p for _, phrases in COMMANDS for p in phrases})

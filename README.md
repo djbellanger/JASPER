@@ -4,7 +4,7 @@
 
 Its first body is the [Field Station](https://github.com/djbellanger/field-station), a DIY wearable field-notes computer (Raspberry Pi 3B+, 5" touchscreen). Later, the same engine is meant to run a robot.
 
-**Status:** phase 1 engine core (v0.2.0): typed or recognized text in, one action and a short reply out. No microphone or speaker code yet. See [docs/DESIGN.md](docs/DESIGN.md).
+**Status:** v0.3.0. The engine (text in, one action and a short reply out) and the first JASPER **node**: JASPER runs as its own program and apps talk to it through a small API, so JASPER can grow without updating the apps. See [docs/NODE.md](docs/NODE.md) and [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Try it
 
@@ -31,7 +31,35 @@ Leave out the words to type several commands. It reads and writes the Field Stat
 
 Anything else is saved as a quick note, so nothing you say is lost. Every command is logged on the device in `~/.local/share/jasper/log.jsonl`.
 
-## Use it from a host app
+## Run a JASPER node
+
+```bash
+python3 -m jasper serve                  # JASPER on http://127.0.0.1:5277 until you stop it
+python3 -m jasper service install        # or: start it now and at every login (Linux, e.g. the Pi)
+python3 -m jasper service status
+```
+
+The node restarts itself when its code changes, so `git pull` in this folder is all an update takes.
+
+Ask it from anywhere on the same device:
+
+```bash
+curl -s -X POST localhost:5277/v1/handle -d '{"text": "what'\''s next"}'
+```
+
+From a Python app (returns `None` if JASPER isn't running, so the app can carry on without it):
+
+```python
+from jasper.client import Client
+
+jasper = Client(app="my-app")
+r = jasper.handle("read my loops")
+print(r["reply"] if r else "JASPER isn't running")
+```
+
+The API (`/v1/info`, `/v1/handle`, `/v1/state`) is in [docs/NODE.md](docs/NODE.md).
+
+## Use the engine directly
 
 ```python
 from jasper import Engine

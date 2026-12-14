@@ -1,6 +1,6 @@
 # JASPER engine design
 
-Status: **phase 1 engine core built (v0.2.0)**: text in, action and reply out, with tests. Speech in and out come after the Field Station voice spike (field-station #17) picks the speech setup.
+Status: **phase 1 engine core and first node built (v0.3.0)**: text in, action and reply out, with tests. Speech in and out come after the Field Station voice spike (field-station #17) picks the speech setup.
 
 ## What the engine is
 

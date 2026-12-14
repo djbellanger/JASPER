@@ -18,3 +18,10 @@ jobs:
       - run: python -m unittest discover -s tests -v
       - name: Command line works
         run: python -m jasper --notes /tmp/none "what's next"
+      - name: Node answers over HTTP
+        run: |
+          python -m jasper serve --notes /tmp/none --port 5299 --no-reload &
+          sleep 2
+          curl -sf localhost:5299/v1/info
+          curl -sf -X POST localhost:5299/v1/handle -d '{"text": "help"}' | grep -q '"action": "help"'
+          kill %1
