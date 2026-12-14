@@ -64,7 +64,7 @@ apps that come with the phone. So the wake word needs our own listener (below).
 | Engine | Already inside the app (Chaquopy), same as the Pi | Done |
 | Speaking | Phone text-to-speech, Speak replies ON/OFF | Done |
 | **Assistant panel** | The default-assistant service. Opens a small panel at the bottom: "Listening...", what was heard, the answer, spoken out loud. Closes itself a few seconds later | A |
-| **Wake word** | A listening service with an offline model (Vosk, same choice as the Pi voice spike, field-station #17) that only waits for "Jasper". When it hears it, it opens the assistant panel | B |
+| **Wake word** | A listening service with an offline model (Vosk, same choice as the Pi voice spike, field-station #17) that only waits for "Hey Jasper" (details below). When it hears it, it opens the assistant panel | B |
 | **Jasper anywhere in the sentence** | The listener keeps the last ~8 seconds of sound in memory only. When it hears "Jasper", it works out the whole sentence, so "what's next, Jasper" works too | C |
 | **Phone commands** | To truly replace the built-in assistant: set an alarm, set a timer in the clock app, call or text someone, open an app, turn on the flashlight, play/pause music. Each one is a new allow-list command, done by the phone through Android's standard requests | D |
 
@@ -111,6 +111,43 @@ Details:
 - `help` lists the new commands. The engine gets tests for each phrase and for the alarm times.
 
 Not in this step: texting, cancelling alarms, named songs.
+
+### Wake word (stage B, Proposed)
+
+Say **"Hey Jasper"**, the panel opens and listens, then everything works as if you long-pressed power.
+The main goal: never wake up from ordinary talk, TV or music.
+
+**How it listens**
+- Vosk small English model, offline, in grammar mode. It only knows "hey jasper" and "anything else", so it
+  can't follow conversation, and nothing it hears goes anywhere.
+- Runs in a foreground service with the notification "JASPER is listening" and **Pause** / **Stop** buttons.
+- Model: one-time download (about 40 MB) from the Vosk site when you first turn it on, kept in the app's
+  storage. Not inside the APK, so app updates stay small.
+
+**What counts as a wake (all must be true)**
+1. Both words: "hey jasper" (also "okay jasper"). "Jasper" on its own never wakes it in this stage.
+2. It's how you start talking: a pause before "hey". "I told hey Jasper to..." in the middle of a
+   sentence doesn't count.
+3. Vosk is sure of both words: at or above the **Sensitivity** setting (Low, Normal, High; Normal to start).
+4. JASPER isn't the one talking. It ignores itself while speaking a reply.
+5. Not within 3 seconds of the last wake.
+
+**When it doesn't listen**
+- During phone and video calls, while the panel is already open (the panel needs the mic), and while
+  another app is recording.
+- Listening mode in Phone assistant settings: **Off** (default), **Always**, or **While charging**.
+
+**If it wakes by mistake**
+- The panel opens, hears nothing, and closes in 4 seconds without saying anything. Nothing is saved.
+- After a wake, if what it hears next isn't a command, it is still saved as a note, as now.
+- Phone assistant settings show a count, kept on the phone: "Woke 6 times today, 1 with nothing said".
+  That's how we tune Sensitivity on the real phone. No audio is kept, only the count.
+
+**Not in this step**
+- Stage C, "Jasper" anywhere in a sentence ("what's next, Jasper"). It's the one most likely to trigger
+  from random sentences. When we get there, the rule will be: "Jasper" must be at the very start or very
+  end with a pause, and the sentence must be a known command. Never a note, never "call" or "open".
+- A custom-trained wake word model. Only if "hey jasper" in grammar mode wakes by mistake too often.
 
 ### Rules
 
