@@ -1,0 +1,41 @@
+import os
+import time
+import unittest
+
+try:
+    os.environ.setdefault("SDL_VIDEODRIVER", "dummy")
+    import pygame
+except ImportError:
+    pygame = None
+
+
+@unittest.skipUnless(pygame, "pygame not installed")
+class OverlayTest(unittest.TestCase):
+    def setUp(self):
+        from jasper.screen import Overlay
+        self.s = pygame.Surface((800, 480))
+        self.ov = Overlay()
+
+    def test_wake_then_answer_then_tap(self):
+        self.ov.event("wake")
+        self.ov.draw(self.s)
+        self.assertTrue(self.ov.active)
+        self.ov.event("answer", {"heard": "what's next", "reply": "Nothing on the list.", "data": {}})
+        self.ov.draw(self.s)
+        self.assertEqual(self.ov.card["reply"], "Nothing on the list.")
+        self.assertTrue(self.ov.tap())
+        later = time.monotonic() + 1
+        for i in range(30):                       # the border fades out over a second or so
+            self.ov.draw(self.s, later + i * 0.1)
+        self.assertFalse(self.ov.active)
+
+    def test_intro_plays_every_frame_and_ends(self):
+        self.ov.event("answer", {"reply": "I'm JASPER.", "data": {"show": "intro"}})
+        t0 = self.ov.intro_t0
+        for i in range(0, 100, 3):
+            self.ov.draw(self.s, t0 + i / 10)
+        self.ov.draw(self.s, t0 + 10.6)
+        self.assertIsNone(self.ov.intro_t0)
+
+    def test_tap_does_nothing_when_idle(self):
+        self.assertFalse(self.ov.tap())

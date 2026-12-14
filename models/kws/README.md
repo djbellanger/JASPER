@@ -1,6 +1,7 @@
 # Hey Jasper keyword model
 
-Keyword spotter for "hey jasper", "okay jasper" and "ok jasper", used by `WakeService.java`.
+Keyword spotter for "hey jasper", "okay jasper" and "ok jasper", used by the phone app (`WakeService.java`, copied into its assets at build time) and the
+Pi listener (`jasper/listener.py`).
 
 - Model: sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01 (int8), from the k2-fsa/sherpa-onnx
   `kws-models` release. Apache License 2.0.

@@ -31,6 +31,15 @@ full release; without one, app builds are test pre-releases.
 - Portal border: whenever the assistant panel opens (Hey Jasper or long-press power), a glowing cyan border with a spinning amber streak runs around the whole screen. It glows brighter as you talk, spins faster while JASPER thinks, pulses while it speaks, then fades out. It runs along the very edge of the screen, behind the clock and camera, with a small ring around the front camera
 - Easter egg: "introduce yourself" (or "who are you") plays a full-screen animated introduction of J.A.S.P.E.R. over whatever app is open, or over the chat. Tap to close
 
+## Engine v0.5.0 (2026-12-14)
+
+### Added
+- `jasper.listener`: "Hey Jasper" for hosts with a USB mic, like Field Station on the Pi. Same wake word spotter as the phone, then Vosk hears the command and the engine answers. Installs the spotter itself the first time
+- `jasper.screen`: draws JASPER on a pygame screen: the glowing border while listening, a card with what was heard and the answer, and the full-screen intro for "introduce yourself"
+
+### Changed
+- The wake word model moved to `models/kws/`, shared by the phone and the Pi
+
 ## Engine v0.4.1 (2026-12-14)
 
 ### Added

@@ -6,6 +6,7 @@ on:
     paths:
       - "android/**"
       - "jasper/**"
+      - "models/**"
       - ".github/workflows/android.yml"
   workflow_dispatch:
 
@@ -31,7 +32,9 @@ jobs:
           gradle-version: "8.10.2"
 
       - name: Engine into the app (the jasper/ package at the top of this repo)
-        run: mkdir -p app/src/main/python && rm -rf app/src/main/python/jasper && cp -r ../jasper app/src/main/python/
+        run: |
+          mkdir -p app/src/main/python && rm -rf app/src/main/python/jasper && cp -r ../jasper app/src/main/python/
+          rm -rf app/src/main/assets/kws && cp -r ../models/kws app/src/main/assets/kws   # Hey Jasper model, shared with the Pi
 
       - name: Speech library for Hey Jasper (sherpa-onnx release AAR, checked before use)
         run: |

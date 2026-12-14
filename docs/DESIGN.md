@@ -192,49 +192,47 @@ animated introduction on the device that heard it, if it has a screen, over what
   one line each: Just, Another, Smart, Personal, Errand, Robot. Then "At your service." About 9 seconds,
   in JASPER's colors. The reply is spoken over it when Speak replies is on. Tap anywhere to close early.
 - A spot is kept in the animation for the mascot, once it's designed.
-- Pi: Field Station owns the Pi's screen, so it shows the intro there (Field Station chat, later).
+- Pi: Field Station shows it full screen (`jasper/screen.py`, see JASPER on the Pi).
 
-## JASPER voice on the Pi (spec, Proposed)
+## JASPER on the Pi (decided Dec 14)
 
-Talk to the Pi hands-free: "Hey Jasper, what's next" and it answers out loud. It's part of JASPER, not
-Field Station: a program of its own, `python3 -m jasper voice`, next to the node, running at every login.
+Hands-free on the Pi: "Hey Jasper, what's next" and the answer shows on the Pi's screen. The Pi has no
+speaker, so nothing is spoken there. Field Station hosts it: it owns the Pi's screen and mic, so JASPER
+runs inside it instead of as a program of its own.
 
-### How it works
+### Parts (in this repo, used by any host with pygame)
 
-1. **Listens for "Hey Jasper"** with the Vosk small model already on the Pi
-   (`~/models/vosk-model-small-en-us-0.15`), in grammar mode. Same rules as the phone: "hey jasper" or
-   "okay jasper", first thing said, both words above the Sensitivity setting, not while JASPER is talking,
-   3 seconds between wakes.
-2. **Hears the command in the same breath.** On the Pi, JASPER owns the whole sound stream, so
-   "Hey Jasper, what's next" works without a pause. The words after "jasper" go to a second, free-speech
-   Vosk recognizer. If you do pause, a short beep says it's listening, and it waits up to 5 seconds.
-3. **Runs the engine** on the FieldNotes folder, same as the node.
-4. **Speaks the reply** with Piper (offline, natural voices). If Piper isn't ready, espeak-ng.
-   Nothing heard after a wake: a low beep, nothing saved.
+- `jasper/listener.py`, `Listener`: holds the mic (the first USB mic through `arecord`, skipping the
+  keyboard dongle, same as Field Station) and waits for "Hey Jasper" with the same keyword spotter as the
+  phone (`models/kws/`, sherpa-onnx). After a wake it hears the command with the Vosk small model already
+  on the Pi (`~/models/vosk-model-small-en-us-0.15`), runs the engine on the FieldNotes folder and reports
+  events: `status`, `wake`, `heard` (words so far), `answer` (heard, reply, action, data) and `nothing`.
+  "Hey Jasper, what's next" works in one breath: the last half second before the wake goes in too.
+  Up to 8 seconds for a command, done after 4 quiet seconds.
+- First start: if sherpa-onnx isn't installed it installs it for this user in the background (about
+  30 MB) and uses Vosk to hear "Hey Jasper" until the next start. Vosk is looser, so the next start is
+  better.
+- `jasper/screen.py`, `Overlay`: draws JASPER on top of the host's screen.
+  - The glowing border, as on the phone: cyan with an amber streak that spins. Slow while listening,
+    pulsing while the answer is up, fades out after.
+  - A card along the bottom: the J mark, "LISTENING...", the words heard so far, then the reply in large
+    text. It stays 6 seconds plus a bit for long replies. Tap to close.
+  - The intro for "introduce yourself", drawn with pygame to match `intro.html`, full screen, about
+    9 seconds. Tap to close.
 
-### Setup on the Pi
+### In Field Station (field-station #37)
 
-- One line, once: `cd ~/jasper && python3 -m jasper voice setup`. It checks
-  the mic, the Vosk model and the speaker, downloads Piper (from its GitHub releases) and the first voice,
-  says "JASPER is ready", and installs the `jasper-voice` login service. It prints what it did and what's
-  missing. Nothing else to type.
-- Updates: at each start, `jasper-voice` pulls the newest JASPER into `~/jasper` (skipped when offline),
-  and restarts itself when its code changes, like the node. So a reboot is the whole update.
-- Mic: the first USB mic (skips the keyboard dongle, same as Field Station). Picking the best of the two
-  mics is the voice spike, field-station #17, later.
-- Speaker: the Pi's default sound output (the USB audio adapter or HDMI).
-- **Sharing the mic with Field Station.** Only one program can hold a USB mic at a time. Setup adds a
-  shared mic device to the Pi's sound settings and JASPER listens through it. Field Station's VOICE NOTE
-  then needs a one-line change to use the same shared device (done in the Field Station chat). Until
-  then, VOICE NOTE says "no mic" while JASPER listens; "Hey Jasper, note ..." does the same job.
-- "Hey Jasper, stop listening" pauses it for an hour. Rebooting turns it back on.
+- On by default whenever the JASPER add-on is there. SETTINGS has "Hey Jasper: On/Off".
+- VOICE NOTE pauses the listener while it records (one program holds the mic at a time), then hands it back.
+- SYSTEM shows the listener's status ("Say Hey Jasper", "No mic found", ...).
+- If anything in JASPER fails, Field Station carries on without it.
+- Updates: UPDATE already pulls `~/jasper`.
 
 ### Limits to know
 
-- Pi 3B+: the wake listener uses about a third of one CPU core. Piper's voices take about a second to
-  start speaking a short reply. Both to be measured on the real Pi.
-- Phone and Pi both hear "Hey Jasper" when they're in the same room, and both answer. Later the hub
-  decides which one answers.
+- Pi 3B+: the keyword spotter uses part of one CPU core. To be measured on the real Pi.
+- Phone and Pi both hear "Hey Jasper" in the same room, and both answer. Later the hub decides.
+- Answers that need the phone (calls, alarms, the flashlight) say "That only works on the phone."
 
 ## Voices (spec, Proposed)
 

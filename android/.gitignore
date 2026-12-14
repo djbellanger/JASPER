@@ -5,5 +5,6 @@ local.properties
 signing/
 app/src/main/python/jasper/
 app/libs/
+app/src/main/assets/kws/
 *.iml
 .idea/
