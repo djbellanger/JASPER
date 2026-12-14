@@ -13,6 +13,7 @@ import android.os.Bundle;
 import android.provider.Settings;
 import android.speech.RecognizerIntent;
 import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import android.view.WindowInsets;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
@@ -27,7 +28,7 @@ import java.util.ArrayList;
 
 /** JASPER's own screen (assets/index.html): set up, chat, talk. The page calls window.J (Bridge below). */
 public class MainActivity extends Activity {
-    static final int REQ_FOLDER = 1, REQ_VOICE = 2, REQ_MIC = 3, REQ_CONTACTS = 4;
+    static final int REQ_FOLDER = 1, REQ_VOICE = 2, REQ_MIC = 3, REQ_CONTACTS = 4, REQ_WAKE = 5;
     static final String RELEASES = "https://github.com/djbellanger/JASPER/releases";
 
     WebView web;
@@ -75,6 +76,7 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (pageReady) js("window.onResume && onResume()");
+        WakeService.start(this);   // after a restart, "Hey Jasper" comes back when the app is opened
         if (pendingInstall) {
             if (getPackageManager().canRequestPackageInstalls()) installUpdate();
             else {
@@ -133,6 +135,12 @@ public class MainActivity extends Activity {
                 ttsWaiting = text;
                 tts = new TextToSpeech(this, st -> {
                     ttsReady = st == TextToSpeech.SUCCESS;
+                    tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {   // "Hey Jasper" ignores JASPER
+                        @Override public void onStart(String id) { Wake.talking(); }
+                        @Override public void onDone(String id) { Wake.doneTalking(); }
+                        @Override public void onError(String id) { Wake.doneTalking(); }
+                        @Override public void onStop(String id, boolean interrupted) { Wake.doneTalking(); }
+                    });
                     if (ttsReady && ttsWaiting != null) tts.speak(ttsWaiting, TextToSpeech.QUEUE_FLUSH, null, "jasper");
                     ttsWaiting = null;
                 });
@@ -163,6 +171,11 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int req, String[] perms, int[] results) {
         super.onRequestPermissionsResult(req, perms, results);
+        if (req == REQ_WAKE) {   // Hey Jasper: start once the mic is allowed
+            WakeService.start(this);
+            js("window.onWake && onWake()");
+            return;
+        }
         if (req != REQ_MIC) return;
         if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) openAssistantSettings();
         else Toast.makeText(this, "JASPER needs the microphone to listen.", Toast.LENGTH_LONG).show();
@@ -296,6 +309,52 @@ public class MainActivity extends Activity {
         /** Checks a JASPER node at an address, then calls onHub(json). */
         @JavascriptInterface public void checkHub(String address) {
             new Thread(() -> js("window.onHub && onHub(" + JSONObject.quote(Hub.info(address)) + ")")).start();
+        }
+
+        // ----- Hey Jasper (docs/DESIGN.md, "Wake word")
+
+        /** {mode, sens, ready, progress, error, running, status, woke, empty} */
+        @JavascriptInterface public String wakeState() { return Wake.state(MainActivity.this); }
+
+        @JavascriptInterface public void setWakeSens(String s) { Wake.setSensitivity(MainActivity.this, s); }
+
+        /** off, always or charging. Returns "" or a short reason it can't be turned on yet. */
+        @JavascriptInterface public String setWakeMode(String m) {
+            if ("off".equals(m)) {
+                Wake.setMode(MainActivity.this, "off");
+                WakeService.stop(MainActivity.this);
+                return "";
+            }
+            if (!isAssistant()) return "Make JASPER your phone's assistant first (Set up, above).";
+            Wake.setMode(MainActivity.this, m);
+            runOnUiThread(() -> {
+                ArrayList<String> need = new ArrayList<>();
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    need.add(Manifest.permission.RECORD_AUDIO);
+                }
+                if (Build.VERSION.SDK_INT >= 33
+                        && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    need.add(Manifest.permission.POST_NOTIFICATIONS);
+                }
+                if (!need.isEmpty()) requestPermissions(need.toArray(new String[0]), REQ_WAKE);
+            });
+            if (Wake.modelReady(MainActivity.this)) {
+                WakeService.stop(MainActivity.this);   // restart so the new mode is picked up at once
+                WakeService.start(MainActivity.this);
+            } else {
+                downloadModel();
+            }
+            return "";
+        }
+
+        /** Gets the speech model (about 40 MB), then starts listening. Progress through onWake(). */
+        @JavascriptInterface public void downloadModel() {
+            if (Wake.progress >= 0) return;
+            new Thread(() -> {
+                boolean ok = Wake.download(MainActivity.this, () -> js("window.onWake && onWake()"));
+                if (ok) runOnUiThread(() -> WakeService.start(MainActivity.this));
+                js("window.onWake && onWake()");
+            }).start();
         }
 
         /** "0.1.0 (build 5)" */

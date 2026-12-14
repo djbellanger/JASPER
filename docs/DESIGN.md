@@ -112,7 +112,7 @@ Details:
 
 Not in this step: texting, cancelling alarms, named songs.
 
-### Wake word (stage B, Proposed)
+### Wake word (stage B, decided Dec 14)
 
 Say **"Hey Jasper"**, the panel opens and listens, then everything works as if you long-pressed power.
 The main goal: never wake up from ordinary talk, TV or music.

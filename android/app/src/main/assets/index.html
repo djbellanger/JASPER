@@ -73,6 +73,12 @@ h2{font-size:22px;font-weight:600;margin:8px 0 4px}
 .field{width:100%;font:inherit;padding:11px 14px;border-radius:14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);margin:8px 0}
 .dev{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
 .dev:first-child{border-top:0}
+.seg{display:flex;gap:6px;margin:10px 0 4px;flex-wrap:wrap}
+.seg button{flex:1 1 auto;min-width:0;border:1px solid var(--line);border-radius:999px;padding:9px 12px;font-size:14.5px;color:var(--mid);white-space:nowrap}
+.seg button.on{background:var(--accent);border-color:var(--accent);color:#04121c;font-weight:600}
+.card h4{font-size:14.5px;margin:14px 0 0;color:var(--ink)}
+.bar{height:6px;border-radius:3px;background:var(--raise);overflow:hidden;margin:8px 0}
+.bar i{display:block;height:100%;background:var(--accent)}
 .dev b{display:block;font-weight:600}.dev span{color:var(--mid);font-size:13.5px}
 .ok{color:var(--accent)}.warn{color:var(--warn)}
 .soon{font-size:12px;color:var(--warn);font-weight:400;margin-left:6px}
@@ -129,6 +135,20 @@ h2{font-size:22px;font-weight:600;margin:8px 0 4px}
     </div>
     <div class="card"><h3>Network watch<span class="soon">coming</span></h3>
       <p>The hub will tell you when a new device joins, show what each device talks to, and flag known bad sites. It needs the Pi hub, because a phone can't see other devices' traffic. Devices shows what's on your network right now.</p>
+    </div>
+  </section>
+
+  <section class="view" id="v-assist">
+    <h2>Phone assistant</h2><p class="sub">Long-press power, or say “Hey Jasper”, to talk to JASPER from any app.</p>
+    <div class="card"><h3>Assistant</h3><p id="as-role"></p><button class="btn ghost" id="as-make">Set up</button></div>
+    <div class="card"><h3>Hey Jasper</h3>
+      <p>Listens on this phone only, for “Hey Jasper” at the start of what you say. Nothing it hears is kept or sent anywhere.</p>
+      <div class="seg" id="as-mode"><button data-mode="off">Off</button><button data-mode="always">Always</button><button data-mode="charging">While charging</button></div>
+      <h4>Sensitivity</h4>
+      <div class="seg" id="as-sens"><button data-sens="low">Low</button><button data-sens="normal">Normal</button><button data-sens="high">High</button></div>
+      <p>Higher wakes more easily, and more often by mistake.</p>
+      <div id="as-state"></div>
+      <p id="as-count"></p>
     </div>
   </section>
 
@@ -193,7 +213,7 @@ function renderStatus() {
   bits.push(folder ? folder : "no notes folder");
   if (J.isAssistant()) bits.push("assistant");
   $("#status").innerHTML = `<i class="dot${up && folder ? " on" : ""}"></i>${esc(bits.join("  ·  "))}`;
-  $("#ttl").textContent = view === "chat" ? "JASPER" : view === "hub" ? "HUB" : "DEVICES";
+  $("#ttl").textContent = ({chat: "JASPER", hub: "HUB", devices: "DEVICES", assist: "ASSISTANT"})[view];
   $("#foot").style.display = view === "chat" ? "block" : "none";
 }
 
@@ -257,7 +277,7 @@ window.onVoice = text => {
   ask(text);
 };
 window.onFolder = () => { render(); if (view === "hub") renderHub() };
-window.onResume = () => { render(); if (view === "hub") renderHub() };
+window.onResume = () => { render(); if (view === "hub") renderHub(); if (view === "assist") renderAssist() };
 
 $("#in").addEventListener("input", () => { grow(); syncSend() });
 $("#in").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#send").click() } });
@@ -270,11 +290,12 @@ function show(v) {
   view = v;
   document.querySelectorAll(".view").forEach(x => x.classList.toggle("show", x.id === "v-" + v));
   if (v === "hub") renderHub();
+  if (v === "assist") renderAssist();
   closeMenu(); render();
   if (v !== "chat") $("#main").scrollTop = 0;
 }
 function openMenu() {
-  $("#s-assist-s").textContent = J.isAssistant() ? "on" : "set up";
+  $("#s-assist-s").textContent = !J.isAssistant() ? "set up" : wake().mode === "off" ? "on" : "Hey Jasper";
   $("#s-folder-s").textContent = J.folder() || "pick";
   document.querySelectorAll("#side [data-go]").forEach(b => b.classList.toggle("sel", b.dataset.go === view));
   $("#scrim").classList.add("open"); $("#side").classList.add("open");
@@ -287,7 +308,7 @@ $("#scrim").onclick = closeMenu;
 $("#newchat").onclick = newChat;
 $("#s-new").onclick = newChat;
 $("#s-cc").onclick = () => J.toast("Command center comes later: one screen for every device and app");
-$("#s-assist").onclick = () => { closeMenu(); J.makeAssistant() };
+$("#s-assist").onclick = () => show("assist");
 $("#s-folder").onclick = () => { closeMenu(); J.pickFolder() };
 $("#s-updates").onclick = () => { closeMenu(); checkUpdate() };
 
@@ -347,6 +368,38 @@ window.onHub = json => {
     ? `<span class="ok">Connected:</span> JASPER ${esc(r.version)}, node <b>${esc(r.node && r.node.name)}</b>`
     : `<span class="warn">No answer.</span> Is the hub on, and is its JASPER open to the home network? On the Pi that's the next step: today it only answers apps on the Pi itself.`;
 };
+
+// ----- phone assistant and Hey Jasper
+function wake() { try { return JSON.parse(J.wakeState ? J.wakeState() : "{}") } catch (e) { return {} } }
+function renderAssist() {
+  const a = J.isAssistant(), w = wake();
+  $("#as-role").textContent = a ? "JASPER is your phone's assistant. Long-press power to talk." : "Not set up yet. Allow the microphone, then pick JASPER under Digital assistant app.";
+  $("#as-make").style.display = a ? "none" : "inline-block";
+  document.querySelectorAll("#as-mode button").forEach(b => b.classList.toggle("on", b.dataset.mode === (w.mode || "off")));
+  document.querySelectorAll("#as-sens button").forEach(b => b.classList.toggle("on", b.dataset.sens === (w.sens || "normal")));
+  let st = "";
+  if (w.progress >= 0) st = `<p>Getting the speech model (about 40 MB, one time): ${w.progress}%</p><div class="bar"><i style="width:${w.progress}%"></i></div>`;
+  else if (w.error) st = `<p class="warn">${esc(w.error)}</p><button class="btn ghost" id="as-get">Try again</button>`;
+  else if (w.mode && w.mode !== "off" && !w.ready) st = `<p>The speech model isn't on the phone yet.</p><button class="btn ghost" id="as-get">Get it (about 40 MB)</button>`;
+  else if (w.mode && w.mode !== "off") st = `<p><span class="${w.running ? "ok" : "warn"}">${w.running ? "On" : "Not running"}</span>${w.status ? ": " + esc(w.status) : ""}</p>`
+    + (w.running ? "" : "<p>Android only lets it start while JASPER is open. Open JASPER once after a restart.</p>");
+  $("#as-state").innerHTML = st;
+  $("#as-count").textContent = w.woke ? `Woke ${w.woke} time${w.woke === 1 ? "" : "s"} today, ${w.empty || 0} with nothing said.` : "";
+}
+window.onWake = () => { if (view === "assist") renderAssist() };
+setInterval(() => { if (view === "assist" && document.visibilityState === "visible") renderAssist() }, 1500);
+$("#as-make").onclick = () => J.makeAssistant();
+$("#as-mode").onclick = e => {
+  const b = e.target.closest("[data-mode]"); if (!b || !J.setWakeMode) return;
+  const msg = J.setWakeMode(b.dataset.mode);
+  if (msg) J.toast(msg);
+  renderAssist();
+};
+$("#as-sens").onclick = e => {
+  const b = e.target.closest("[data-sens]"); if (!b || !J.setWakeSens) return;
+  J.setWakeSens(b.dataset.sens); renderAssist();
+};
+document.body.addEventListener("click", e => { if (e.target.id === "as-get") { J.downloadModel(); renderAssist() } });
 
 // ----- devices
 $("#scan").onclick = () => {

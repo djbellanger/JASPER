@@ -44,6 +44,12 @@ android {
     }
 }
 
+dependencies {
+    // "Hey Jasper": Vosk speech recognition, offline. The model itself is downloaded in the app (Wake.java).
+    implementation("com.alphacephei:vosk-android:0.3.75")
+    implementation("net.java.dev.jna:jna:5.18.1@aar")
+}
+
 // The engine itself is the jasper/ package at the top of this repo. The build workflow copies it into
 // src/main/python/jasper (ignored by git), next to the app's glue (src/main/python/jasper_app.py).
 chaquopy {

@@ -41,6 +41,8 @@ public class Panel extends VoiceInteractionSession {
     private String ttsPending;   // a reply that came in before text-to-speech finished starting
     private TextView status, heard, reply, again;
     private boolean busy;        // listening or speaking: the first button is Stop
+    private boolean wake;        // opened by "Hey Jasper": a wake with nothing said closes quietly
+    private static final long WAKE_CLOSE_MS = 4000;
 
     Panel(Context c) {
         super(c);
@@ -63,9 +65,10 @@ public class Panel extends VoiceInteractionSession {
             }
         }));
         tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-            @Override public void onStart(String id) { main.post(() -> busy(true)); }
-            @Override public void onDone(String id) { main.post(() -> busy(false)); main.postDelayed(autoClose, 2500); }
-            @Override public void onError(String id) { main.post(() -> busy(false)); main.postDelayed(autoClose, CLOSE_AFTER_MS); }
+            @Override public void onStart(String id) { Wake.talking(); main.post(() -> busy(true)); }
+            @Override public void onDone(String id) { Wake.doneTalking(); main.post(() -> busy(false)); main.postDelayed(autoClose, 2500); }
+            @Override public void onError(String id) { Wake.doneTalking(); main.post(() -> busy(false)); main.postDelayed(autoClose, CLOSE_AFTER_MS); }
+            @Override public void onStop(String id, boolean interrupted) { Wake.doneTalking(); }
         });
     }
 
@@ -161,7 +164,14 @@ public class Panel extends VoiceInteractionSession {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(0, dp(18), 0, 0);
         again = button("Talk again", true);
-        again.setOnClickListener(v -> { if (busy) stop(); else listen(); });
+        again.setOnClickListener(v -> {
+            if (busy) {
+                stop();
+            } else {
+                wake = false;   // you asked this time
+                listen();
+            }
+        });
         TextView open = button("Open app", false);
         open.setOnClickListener(v -> {
             Intent i = new Intent(getContext(), MainActivity.class)
@@ -190,6 +200,8 @@ public class Panel extends VoiceInteractionSession {
     @Override
     public void onShow(Bundle args, int showFlags) {
         super.onShow(args, showFlags);
+        wake = args != null && args.getBoolean("wake");
+        Wake.held = true;   // "Hey Jasper" lets go of the mic while the panel listens
         set(heard, "");
         set(reply, "");
         listen();
@@ -200,11 +212,14 @@ public class Panel extends VoiceInteractionSession {
         main.removeCallbacks(autoClose);
         stopListening();
         if (tts != null) tts.stop();
+        Wake.doneTalking();
+        Wake.held = false;
         super.onHide();
     }
 
     @Override
     public void onDestroy() {
+        Wake.held = false;
         stopListening();
         if (tts != null) tts.shutdown();
         super.onDestroy();
@@ -296,6 +311,15 @@ public class Panel extends VoiceInteractionSession {
     }
 
     private void didntCatch() {
+        if (wake) {   // probably woke by mistake: say nothing, save nothing, close soon
+            Wake.countEmpty(getContext());
+            wake = false;
+            status.setText("");
+            set(heard, "");
+            set(reply, "");
+            main.postDelayed(autoClose, WAKE_CLOSE_MS);
+            return;
+        }
         status.setText("");
         set(reply, "I didn't catch that. Tap Talk again.");
         main.postDelayed(autoClose, CLOSE_AFTER_MS);
