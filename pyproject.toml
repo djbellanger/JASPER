@@ -7,7 +7,7 @@ name = "jasper"
 version = "0.1.0"
 description = "JASPER: an offline-first assistant engine. Text or speech in, actions and short replies out."
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 
 [tool.setuptools]
 packages = ["jasper"]

@@ -8,7 +8,7 @@ Its first body is the [Field Station](https://github.com/djbellanger/field-stati
 
 ## Try it
 
-Needs Python 3.9 or newer, nothing else.
+Needs Python 3.10 or newer, nothing else.
 
 ```bash
 git clone https://github.com/djbellanger/JASPER ~/jasper
