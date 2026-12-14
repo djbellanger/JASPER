@@ -4,6 +4,7 @@ import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Matrix;
+import android.graphics.Path;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -70,14 +71,35 @@ final class Portal extends View {
             holes.clear();
             holeShaders.clear();
             DisplayCutout dc = in.getDisplayCutout();
-            if (dc != null) {
+            if (dc == null) return;
+            // The bounding rects are often a whole strip down to the bottom of the status bar, not the camera.
+            // Android 12+ also gives the cutout's real shape: use that when there is one.
+            List<RectF> found = new ArrayList<>();
+            if (Build.VERSION.SDK_INT >= 31) {
+                Path shape = dc.getCutoutPath();
+                if (shape != null && !shape.isEmpty()) {
+                    RectF b = new RectF();
+                    shape.computeBounds(b, true);
+                    if (!b.isEmpty()) found.add(b);
+                }
+            }
+            if (found.isEmpty()) {
                 for (Rect r : dc.getBoundingRects()) {
                     if (r.isEmpty()) continue;
-                    holes.add(new RectF(r));
-                    holeShaders.add(new SweepGradient(r.exactCenterX(), r.exactCenterY(),
-                            new int[]{Look.ACCENT, Look.WARN, Look.ACCENT, Look.ACCENT & 0x00FFFFFF | 0x55000000, Look.ACCENT},
-                            new float[]{0f, 0.25f, 0.5f, 0.75f, 1f}));
+                    RectF b = new RectF(r);
+                    // A tall strip with a punch-hole camera in it: guess a circle as wide as the strip, centered
+                    if (b.height() > b.width() * 1.3f) {
+                        float cy = b.centerY(), half = b.width() / 2f;
+                        b.set(b.left, cy - half, b.right, cy + half);
+                    }
+                    found.add(b);
                 }
+            }
+            for (RectF b : found) {
+                holes.add(b);
+                holeShaders.add(new SweepGradient(b.centerX(), b.centerY(),
+                        new int[]{Look.ACCENT, Look.WARN, Look.ACCENT, Look.ACCENT & 0x00FFFFFF | 0x55000000, Look.ACCENT},
+                        new float[]{0f, 0.25f, 0.5f, 0.75f, 1f}));
             }
         }
     }
