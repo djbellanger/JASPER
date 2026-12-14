@@ -74,8 +74,9 @@ public class Panel extends VoiceInteractionSession {
         restoreSound(getContext());
         tts = new TextToSpeech(getContext(), s -> main.post(() -> {
             ttsReady = s == TextToSpeech.SUCCESS;
+            if (ttsReady) Voices.ready(tts);
             if (ttsPending != null) {
-                if (ttsReady) tts.speak(ttsPending, TextToSpeech.QUEUE_FLUSH, null, "jasper");
+                if (ttsReady) Voices.speak(getContext(), tts, ttsPending);
                 else { busy(false); main.postDelayed(autoClose, CLOSE_AFTER_MS); }
                 ttsPending = null;
             }
@@ -271,7 +272,7 @@ public class Panel extends VoiceInteractionSession {
         Wake.held = false;
         unmuteBeeps();
         stopListening();
-        if (tts != null) tts.shutdown();
+        if (tts != null) { Voices.gone(tts); tts.shutdown(); }
         super.onDestroy();
     }
 
@@ -495,14 +496,14 @@ public class Panel extends VoiceInteractionSession {
         unmuteBeeps();   // JASPER's own voice uses the music stream   // speaking turns it back on as the voice starts
         if (showIntro) {   // the intro closes the panel itself; speak over it if Speak replies is on
             showIntro();
-            if (speakOn(getContext()) && ttsReady) tts.speak(say, TextToSpeech.QUEUE_FLUSH, null, "jasper");
+            if (speakOn(getContext()) && ttsReady) Voices.speak(getContext(), tts, say);
             return;
         }
         if (quiet) {   // music: show it, don't talk over it
             main.postDelayed(autoClose, 3000);
         } else if (speakOn(getContext()) && ttsReady) {
             busy(true);
-            tts.speak(say, TextToSpeech.QUEUE_FLUSH, null, "jasper");   // closes 2.5 s after it finishes
+            Voices.speak(getContext(), tts, say);   // closes 2.5 s after it finishes
         } else if (speakOn(getContext()) && tts != null) {
             busy(true);
             ttsPending = say;

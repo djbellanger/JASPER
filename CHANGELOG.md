@@ -23,6 +23,7 @@ full release; without one, app builds are test pre-releases.
 - **Hey Jasper**: say "Hey Jasper" and the panel opens and listens. Turn it on in the sidebar under **Phone assistant**: Off, Always or While charging, with Sensitivity Low, Normal or High. Listens offline, only for "hey Jasper" at the start of what you say, and never keeps audio. A notification shows while it's on, with Pause and Stop. Pauses during calls and while JASPER is talking. The speech model (about 40 MB) downloads once when you first turn it on. A wake with nothing said closes in 4 seconds without speaking, and the screen counts today's wakes so we can tune it
 - **Phone assistant** in the sidebar now opens its own screen
 - Hey Jasper rebuilt on a keyword spotter made for wake words (sherpa-onnx). It's inside the app (about 5 MB), so there's no 40 MB download, and it catches "hey jasper" far more readily. "Okay Jasper" works too. Sensitivity changes take effect right away
+- **Voices**: say "Hey Jasper, use voice 3" (1 to 10) to change JASPER's voice, or "next voice". Up to ten of the phone's offline English voices, mixing American, British, Australian and Indian. Phone assistant has a Voice card: tap a number to hear it. "Be quiet" turns Speak replies off, "talk out loud" turns it on
 - The Phone assistant screen shows a live mic level while Hey Jasper is on, so you can see it hearing you
 - No more beeps when the panel starts and stops listening (they also used to play together after the panel closed). Sound comes back right after
 - The app is built for arm64 phones only now, to keep it small
@@ -30,6 +31,12 @@ full release; without one, app builds are test pre-releases.
 - Fixed: the message box's bottom row (Voice on/off and the mic button) was squashed flat since the Hey Jasper build
 - Portal border: whenever the assistant panel opens (Hey Jasper or long-press power), a glowing cyan border with a spinning amber streak runs around the whole screen. It glows brighter as you talk, spins faster while JASPER thinks, pulses while it speaks, then fades out. It runs along the very edge of the screen, behind the clock and camera, with a small ring around the front camera
 - Easter egg: "introduce yourself" (or "who are you") plays a full-screen animated introduction of J.A.S.P.E.R. over whatever app is open, or over the chat. Tap to close
+
+## Engine v0.6.0 (2026-12-14)
+
+### Added
+- Voices: "use voice 4" (1 to 10), "next voice", "previous voice", "which voice is this", and "be quiet" / "talk out loud". The engine works out which; each device swaps
+- `jasper.speaker`: ten Piper voices for Linux hosts like the Pi. Silent until a voice is picked or "talk out loud" is said, then speaks every answer. Downloads Piper and each voice the first time. The listener uses it, so the Pi talks as soon as it has a speaker
 
 ## Engine v0.5.0 (2026-12-14)
 

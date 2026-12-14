@@ -78,6 +78,9 @@ final class Actions {
                 case "open_app": return openApp(c, r, d, s);
                 case "flashlight": return flashlight(c, r, d);
                 case "music": return music(c, r, d);
+                case "set_voice": case "list_voices": case "speak_replies":
+                    Voices.handle(c, action, r, d);
+                    return "";
                 default: break;
             }
         } catch (Exception e) {

@@ -52,8 +52,26 @@ COMMANDS = [
                "skip this song", "previous song", "previous track", "last song", "go back a song"]),
     ("introduce", ["introduce yourself", "who are you", "what are you", "what's your name", "whats your name",
                    "what is your name", "what does jasper stand for", "tell me about yourself"]),
+    # Voices (docs/DESIGN.md, "Voices"): the engine works out which one, each device does the swap.
+    ("set_voice", ["use voice", "use voice number", "switch to voice", "switch voice to", "switch voices",
+                   "change voice to", "change the voice to", "change your voice to", "change voice",
+                   "change your voice", "set voice to", "set the voice to", "voice number", "next voice",
+                   "previous voice", "last voice", "different voice", "try another voice", "another voice",
+                   "new voice", "try a different voice"]),
+    ("list_voices", ["list voices", "list the voices", "list your voices", "what voices are there",
+                     "what voices do you have", "which voice is this", "what voice is this",
+                     "which voice are you using", "what voice are you using", "how many voices"]),
+    ("speak_replies", ["talk out loud", "speak out loud", "answer out loud", "speak replies", "speak answers",
+                       "turn on speaking", "start talking", "talk to me", "be quiet", "stay quiet",
+                       "stop talking", "turn off speaking", "quiet mode", "mute yourself", "silent mode"]),
     ("help", ["help", "what can you do", "what can i say", "commands"]),
 ]
+
+VOICE_COUNT = 10
+_VOICE_WORDS = {"one": 1, "won": 1, "two": 2, "to": 2, "too": 2, "three": 3, "four": 4, "for": 4, "five": 5,
+                "six": 6, "seven": 7, "eight": 8, "ate": 8, "nine": 9, "ten": 10, "first": 1, "second": 2,
+                "third": 3, "fourth": 4, "fifth": 5, "sixth": 6, "seventh": 7, "eighth": 8, "ninth": 9,
+                "tenth": 10}
 
 
 def _match(text: str):
@@ -301,10 +319,37 @@ class Engine:
         # Hosts with a screen play the intro animation when they see show: intro
         return Result("introduce", "I'm JASPER. Just Another Smart Personal Errand Robot.", {"show": "intro"})
 
+    def set_voice(self, subject="") -> Result:
+        """data: {"voice": 1-10} or {"step": "next" / "previous"}. The device swaps and may rewrite the reply."""
+        said = getattr(self, "_said", subject).split()
+        if said and said[0] in ("previous", "last"):
+            return Result("set_voice", "Going back a voice.", {"step": "previous"})
+        nums = [int(w) for w in subject.split() if w.isdigit()]
+        if not nums:
+            nums = [_VOICE_WORDS[w] for w in subject.split() if w in _VOICE_WORDS]
+        if not nums:
+            if any(w in said for w in ("next", "different", "another", "new", "switch")):
+                return Result("set_voice", "Trying the next voice.", {"step": "next"})
+            return Result("set_voice", f"Say use voice and a number from 1 to {VOICE_COUNT}.", {}, ok=False)
+        n = nums[0]
+        if not 1 <= n <= VOICE_COUNT:
+            return Result("set_voice", f"Pick a voice from 1 to {VOICE_COUNT}.", {}, ok=False)
+        return Result("set_voice", f"Switching to voice {n}.", {"voice": n})
+
+    def list_voices(self, subject="") -> Result:
+        return Result("list_voices", f"There are {VOICE_COUNT} voices. Say use voice and a number.", {"list": True})
+
+    def speak_replies(self, subject="") -> Result:
+        said = getattr(self, "_said", subject)
+        off = any(w in said.split() for w in ("quiet", "stop", "off", "mute", "silent"))
+        return Result("speak_replies", "Okay, I'll keep quiet." if off else "Okay, I'll answer out loud.",
+                      {"speak": not off})
+
     def help(self, subject="") -> Result:
         return Result("help", "Try: what's next, read my loops, new problem, quick note, close loop, spin, "
                               "or start timer. On the phone: set an alarm, call, open an app, flashlight, "
-                              "and play, pause or skip music. Anything else I'll save as a note.",
+                              "and play, pause or skip music. Say use voice 3 to change my voice. "
+                              "Anything else I'll save as a note.",
                       {"commands": [a for a, _ in COMMANDS]})
 
     # ----- helpers

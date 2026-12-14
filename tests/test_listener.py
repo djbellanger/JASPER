@@ -67,7 +67,8 @@ class WakeTest(unittest.TestCase):
             assert w.getframerate() == 16000 and w.getsampwidth() == 2
             raw = b"\0" * 16000 + w.readframes(w.getnframes()) + b"\0" * 64000
         events, eng = [], FakeEngine()
-        lis = Listener(eng, on_event=lambda k, d: events.append(k), mic=lambda: FakeMic(raw), auto_install=False)
+        lis = Listener(eng, on_event=lambda k, d: events.append(k), mic=lambda: FakeMic(raw), auto_install=False,
+                       speaker=None)
         lis._new_vosk = lambda: FakeRec("hey jasper what's next")
         lis._alive = True
         kws = lis._spotter()

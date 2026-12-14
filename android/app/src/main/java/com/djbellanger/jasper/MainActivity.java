@@ -122,7 +122,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        if (tts != null) tts.shutdown();
+        if (tts != null) { Voices.gone(tts); tts.shutdown(); }
         super.onDestroy();
     }
 
@@ -133,21 +133,22 @@ public class MainActivity extends Activity {
     void speak(String text) {
         runOnUiThread(() -> {
             if (tts == null) {
-                ttsWaiting = text;
+                if (text != null) ttsWaiting = text;
                 tts = new TextToSpeech(this, st -> {
                     ttsReady = st == TextToSpeech.SUCCESS;
+                    if (ttsReady) Voices.ready(tts);
                     tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {   // "Hey Jasper" ignores JASPER
                         @Override public void onStart(String id) { Wake.talking(); }
                         @Override public void onDone(String id) { Wake.doneTalking(); }
                         @Override public void onError(String id) { Wake.doneTalking(); }
                         @Override public void onStop(String id, boolean interrupted) { Wake.doneTalking(); }
                     });
-                    if (ttsReady && ttsWaiting != null) tts.speak(ttsWaiting, TextToSpeech.QUEUE_FLUSH, null, "jasper");
+                    if (ttsReady && ttsWaiting != null) Voices.speak(MainActivity.this, tts, ttsWaiting);
                     ttsWaiting = null;
                 });
             } else if (ttsReady) {
-                tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jasper");
-            } else {
+                if (text != null) Voices.speak(this, tts, text);
+            } else if (text != null) {
                 ttsWaiting = text;
             }
         });
@@ -270,6 +271,18 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void hush() { runOnUiThread(() -> { if (tts != null) tts.stop(); }); }
 
         @JavascriptInterface public boolean speakOn() { return Panel.speakOn(MainActivity.this); }
+
+        /** Voices for the Phone assistant screen. Starts the speech engine if it isn't yet. */
+        @JavascriptInterface public String voices() {
+            if (tts == null) speak(null);
+            return Voices.state(MainActivity.this);
+        }
+
+        /** Picks voice n (0: the phone's usual voice) and says so in it. */
+        @JavascriptInterface public void setVoice(int n) {
+            String said = Voices.pick(MainActivity.this, n);
+            speak(said);
+        }
 
         @JavascriptInterface public void setSpeak(boolean on) {
             Folder.prefs(MainActivity.this).edit().putBoolean("speak", on).apply();

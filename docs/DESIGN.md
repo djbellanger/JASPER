@@ -234,43 +234,47 @@ runs inside it instead of as a program of its own.
 - Phone and Pi both hear "Hey Jasper" in the same room, and both answer. Later the hub decides.
 - Answers that need the phone (calls, alarms, the flashlight) say "That only works on the phone."
 
-## Voices (spec, Proposed)
+## Voices (decided Dec 14)
 
-Ten voices to pick from on each device, numbered 1 to 10. Swap by saying **"Hey Jasper, use voice 4"**.
-JASPER answers in the new voice: "This is voice 4."
+Up to ten voices on each device, numbered 1 to 10. Swap by saying **"Hey Jasper, use voice 4"**. JASPER
+answers in the new voice: "This is voice 4, British." Built into JASPER itself, so any device that can talk
+gets it, and a device that can't talk yet (the Pi with no speaker) keeps the choice for when it can.
 
 | Command | Say |
 |---|---|
-| `set_voice` | "use voice 4", "switch to voice 4", "change voice to 4", "voice number 4" |
-| `list_voices` | "list voices", "what voices are there", "which voice is this" |
-| `stop_listening` | "stop listening" (Pi: pause an hour; phone: same as Pause on the notification) |
+| `set_voice` | "use voice 4", "switch to voice 4", "change voice to 4", "voice number 4", "next voice", "previous voice" |
+| `list_voices` | "which voice is this", "list voices", "how many voices" |
+| `speak_replies` | "talk out loud", "speak answers" / "be quiet", "stop talking", "quiet mode" |
 
-- The engine works out the number (1 to 10, digits or words) and the device does the swap. Anything
-  else: "Say use voice and a number from 1 to 10."
-- Each device remembers its own choice. "Next voice" and "previous voice" step through them, handy for
-  trying them all.
+- The engine works out the number (digits or words, and "for"/"to" heard for 4/2) or next/previous, with
+  data `{"voice": n}` or `{"step": "next"}`. The device does the swap and writes the reply. Outside 1 to 10:
+  "Pick a voice from 1 to 10."
+- Each device remembers its own choice. Picking a voice also turns talking on; "be quiet" turns it off.
 
-**On the Pi (Piper voices):** each one downloads the first time it's picked (about 30 to 60 MB, from the
-Piper voice library), then works offline. "Getting voice 4, one moment."
+**On the phone (Android voices, `Voices.java`):** the English voices installed on the phone that work
+offline, up to ten, in a fixed order taking turns between American, British, Australian and Indian so the
+first few sound different. 0 is the phone's usual voice (the default). Phone assistant has a Voice card with
+a button per voice: tap to hear it. Picking one turns Speak replies on.
+
+**On the Pi (Piper voices, `jasper/speaker.py`):** used by the listener, so Field Station needs nothing new.
+Silent until a voice is picked or "talk out loud" is said (the Pi has no speaker yet). Then every answer is
+spoken through the Pi's sound output with `aplay`, and the mic is ignored while it talks. Piper (from its
+GitHub release, for the Pi's chip) and each voice (from the Piper voice library, 15 to 60 MB) download the
+first time they're needed, then work offline. No internet or no Piper: espeak-ng if it's installed, else
+silent. Choice saved in `~/.config/jasper/voice.json`.
 
 | # | Voice | Sounds like |
 |---|---|---|
-| 1 | alan | British man (the default) |
-| 2 | ryan | American man |
-| 3 | lessac | American woman |
-| 4 | amy | American woman, brighter |
-| 5 | joe | American man, deeper |
-| 6 | kristin | American woman, calm |
-| 7 | northern_english_male | Northern English man |
-| 8 | jenny_dioco | British woman |
-| 9 | cori | British woman, clear |
-| 10 | danny | American man, fastest on the Pi |
-
-Low-quality versions where Piper has them (faster on a Pi 3B+), medium otherwise.
-
-**On the phone (Android voices):** the first ten English voices installed on the phone that work offline,
-in a fixed order. Phone assistant settings list them with a **Try** button next to each. They differ
-from the Pi's ten because each device has its own voices.
+| 1 | alan (low) | British man (the default) |
+| 2 | ryan (low) | American man |
+| 3 | lessac (low) | American woman |
+| 4 | amy (low) | American woman, brighter |
+| 5 | joe (medium) | American man, deeper |
+| 6 | kristin (medium) | American woman, calm |
+| 7 | northern_english_male (medium) | Northern English man |
+| 8 | jenny_dioco (medium) | British woman |
+| 9 | cori (medium) | British woman, clear |
+| 10 | danny (low) | American man, quick |
 
 Later, optional: the same Piper voices on the phone, so voice 4 sounds the same everywhere.
 

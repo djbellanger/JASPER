@@ -95,9 +95,10 @@ def _level(samples) -> int:
 
 class Listener:
     def __init__(self, engine, on_event=None, sensitivity="normal", mic=None, vosk_model=VOSK_MODEL,
-                 auto_install=True):
+                 auto_install=True, speaker="auto"):
         """engine: a jasper.Engine. mic: a function returning an object with read() and close() (tests pass
-        a fake); by default the first USB mic through arecord."""
+        a fake); by default the first USB mic through arecord. speaker: a jasper.speaker.Speaker, None for a
+        silent host, or "auto" for one that only talks once someone picks a voice or says "talk out loud"."""
         self.engine = engine
         self.on_event = on_event or (lambda kind, data: None)
         self.sensitivity = sensitivity if sensitivity in SENSITIVITY else "normal"
@@ -112,6 +113,13 @@ class Listener:
         self._alive = False
         self._thread = None
         self._vosk_model = None
+        if speaker == "auto":
+            try:
+                from .speaker import Speaker
+                speaker = Speaker(on_status=lambda text: self._emit("status", text=text))
+            except Exception:
+                speaker = None
+        self.speaker = speaker
 
     # ----- control
     def start(self):
@@ -228,6 +236,10 @@ class Listener:
             recent.append(raw)
             if time.time() - last_wake < COOLDOWN:
                 continue
+            if self.speaker is not None and self.speaker.busy():    # don't hear ourselves
+                if kws and stream is not None:
+                    kws.reset_stream(stream)
+                continue
             woke = False
             if kws:
                 stream.accept_waveform(RATE, samples)
@@ -297,7 +309,13 @@ class Listener:
             return mic
         self._set_status("Thinking...")
         r = self.engine.handle_text(said)
-        self._emit("answer", heard=said, reply=r.reply, action=r.action, ok=r.ok, data=r.data)
+        reply = r.reply
+        if self.speaker is not None:
+            try:
+                reply = self.speaker.handle(r)     # voice swaps, and says it when talking is on
+            except Exception:
+                pass
+        self._emit("answer", heard=said, reply=reply, action=r.action, ok=r.ok, data=r.data)
         return mic
 
 

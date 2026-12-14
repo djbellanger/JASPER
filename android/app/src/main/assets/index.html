@@ -75,6 +75,7 @@ h2{font-size:22px;font-weight:600;margin:8px 0 4px}
 .dev:first-child{border-top:0}
 .seg{display:flex;gap:6px;margin:10px 0 4px;flex-wrap:wrap}
 .seg button{flex:1 1 auto;min-width:0;border:1px solid var(--line);border-radius:999px;padding:9px 12px;font-size:14.5px;color:var(--mid);white-space:nowrap}
+#as-voice button{flex:0 0 auto;min-width:46px}
 .seg button.on{background:var(--accent);border-color:var(--accent);color:#04121c;font-weight:600}
 .card h4{font-size:14.5px;margin:14px 0 0;color:var(--ink)}
 .chk{display:flex;align-items:center;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:14.5px}
@@ -153,6 +154,11 @@ h2{font-size:22px;font-weight:600;margin:8px 0 4px}
       <div id="as-state"></div>
       <p id="as-count"></p>
     </div>
+    <div class="card"><h3>Voice</h3>
+      <p>Tap a number to hear it, or say “Hey Jasper, use voice 3”. These are the English voices on this phone that work offline.</p>
+      <div class="seg" id="as-voice"></div>
+      <p id="as-voice-note"></p>
+    </div>
   </section>
 
   <section class="view" id="v-devices">
@@ -200,7 +206,7 @@ const J = window.J || {checkHub: a => setTimeout(() => onHub('{"ok":false}'), 10
   findDevices: s => setTimeout(() => onDevices(JSON.stringify([{name: "Living Room TV", kind: "Chromecast / Google speaker or TV", type: "_googlecast._tcp", host: "192.168.1.31", port: 8009}, {name: "fieldstation", kind: "JASPER node", type: "_jasper._tcp", host: "192.168.1.20", port: 5277}])), 200),
   appVersion: () => "browser", folder: () => "", pickFolder() {}, start: () => setTimeout(() => onReady('{"version":"dev","node":{"id":"browser","name":"phone"}}'), 50),
   ask: t => setTimeout(() => onAnswer(JSON.stringify({action: "help", reply: "(browser) You said: " + t, ok: true}), ""), 400),
-  listen() {}, say() {}, hush() {}, speakOn: () => true, setSpeak() {}, isAssistant: () => false, makeAssistant() {}, openReleases() {}, toast: m => console.log(m)};
+  listen() {}, say() {}, hush() {}, speakOn: () => true, setSpeak() {}, voices: () => JSON.stringify({count: 10, current: 3, ready: true, labels: ["American","British","Australian","Indian","American","British","Australian","Indian","American","British"]}), setVoice() {}, isAssistant: () => false, makeAssistant() {}, openReleases() {}, toast: m => console.log(m)};
 const store = {
   get: (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v) } catch (e) { return d } },
   set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch (e) {} },
@@ -406,8 +412,26 @@ function renderAssist() {
   $("#as-state").innerHTML = st;
   $("#as-count").textContent = w.woke ? `Woke ${w.woke} time${w.woke === 1 ? "" : "s"} today, ${w.empty || 0} with nothing said.` : "";
 }
+function renderVoices() {
+  let v; try { v = JSON.parse(J.voices ? J.voices() : "{}") } catch (e) { v = {} }
+  const box = $("#as-voice");
+  if (!v.count) { box.innerHTML = ""; $("#as-voice-note").textContent = v.ready ? "No offline English voices found. Add one in the phone's Text-to-speech settings." : "Loading voices..."; return }
+  const key = v.count + ":" + v.current;
+  if (box.dataset.key !== key) {
+    box.dataset.key = key;
+    let h = `<button data-voice="0" class="${v.current === 0 ? "on" : ""}">Usual</button>`;
+    for (let i = 1; i <= v.count; i++) h += `<button data-voice="${i}" class="${v.current === i ? "on" : ""}">${i}</button>`;
+    box.innerHTML = h;
+  }
+  const cur = v.current >= 1 && v.current <= v.count ? `Voice ${v.current}: ${v.labels[v.current - 1]}.` : "The phone's usual voice.";
+  $("#as-voice-note").textContent = cur + (J.speakOn() ? "" : " Speak replies is off, so you'll only hear it here.");
+}
+$("#as-voice").onclick = e => {
+  const b = e.target.closest("[data-voice]"); if (!b || !J.setVoice) return;
+  J.setVoice(+b.dataset.voice); renderVoices();
+};
 window.onWake = () => { if (view === "assist") renderAssist() };
-setInterval(() => { if (view === "assist" && document.visibilityState === "visible") renderAssist() }, 400);
+setInterval(() => { if (view === "assist" && document.visibilityState === "visible") { renderAssist(); renderVoices() } }, 400);
 $("#as-make").onclick = () => J.makeAssistant();
 $("#as-mode").onclick = e => {
   const b = e.target.closest("[data-mode]"); if (!b || !J.setWakeMode) return;

@@ -185,6 +185,25 @@ class EngineTest(unittest.TestCase):
             self.assertEqual((r.action, r.data), ("introduce", {"show": "intro"}), t)
         self.assertIn("Just Another Smart Personal Errand Robot", r.reply)
 
+    def test_set_voice(self):
+        cases = {"use voice 4": 4, "hey jasper use voice number three": 3, "switch to voice ten": 10,
+                 "change voice to 2": 2, "use voice for": 4, "voice number one": 1, "change your voice to seven": 7}
+        for t, n in cases.items():
+            r = self.say(t)
+            self.assertEqual((r.action, r.data, r.ok), ("set_voice", {"voice": n}, True), t)
+        self.assertEqual(self.say("next voice").data, {"step": "next"})
+        self.assertEqual(self.say("try a different voice").data, {"step": "next"})
+        self.assertEqual(self.say("previous voice").data, {"step": "previous"})
+        self.assertFalse(self.say("use voice 11").ok)
+        self.assertFalse(self.say("use voice").ok)
+        self.assertEqual(self.say("voice note buy milk").action, "quick_note")   # not a voice command
+
+    def test_list_voices_and_speaking(self):
+        self.assertEqual(self.say("which voice is this").action, "list_voices")
+        self.assertEqual(self.say("be quiet").data, {"speak": False})
+        self.assertEqual(self.say("stop talking").data, {"speak": False})
+        self.assertEqual(self.say("talk out loud").data, {"speak": True})
+
     def test_nothing_heard(self):
         self.assertEqual(self.say("  jasper ").action, "none")
         self.assertEqual(len(self.files()), 4)
