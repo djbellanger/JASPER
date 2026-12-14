@@ -77,8 +77,8 @@ h2{font-size:22px;font-weight:600;margin:8px 0 4px}
 .seg button{flex:1 1 auto;min-width:0;border:1px solid var(--line);border-radius:999px;padding:9px 12px;font-size:14.5px;color:var(--mid);white-space:nowrap}
 .seg button.on{background:var(--accent);border-color:var(--accent);color:#04121c;font-weight:600}
 .card h4{font-size:14.5px;margin:14px 0 0;color:var(--ink)}
-.bar{height:6px;border-radius:3px;background:var(--raise);overflow:hidden;margin:8px 0}
-.bar i{display:block;height:100%;background:var(--accent)}
+.mbar{height:6px;border-radius:3px;background:var(--raise);overflow:hidden;margin:8px 0}
+.mbar i{display:block;height:100%;background:var(--accent)}
 .dev b{display:block;font-weight:600}.dev span{color:var(--mid);font-size:13.5px}
 .ok{color:var(--accent)}.warn{color:var(--warn)}
 .soon{font-size:12px;color:var(--warn);font-weight:400;margin-left:6px}
@@ -389,7 +389,7 @@ function renderAssist() {
   document.querySelectorAll("#as-mode button").forEach(b => b.classList.toggle("on", b.dataset.mode === (w.mode || "off")));
   document.querySelectorAll("#as-sens button").forEach(b => b.classList.toggle("on", b.dataset.sens === (w.sens || "normal")));
   let st = "";
-  if (w.progress >= 0) st = `<p>Getting the speech model (about 40 MB, one time): ${w.progress}%</p><div class="bar"><i style="width:${w.progress}%"></i></div>`;
+  if (w.progress >= 0) st = `<p>Getting the speech model (about 40 MB, one time): ${w.progress}%</p><div class="mbar"><i style="width:${w.progress}%"></i></div>`;
   else if (w.error) st = `<p class="warn">${esc(w.error)}</p><button class="btn ghost" id="as-get">Try again</button>`;
   else if (w.mode && w.mode !== "off" && !w.ready) st = `<p>The speech model isn't on the phone yet.</p><button class="btn ghost" id="as-get">Get it (about 40 MB)</button>`;
   else if (w.mode && w.mode !== "off") st = `<p><span class="${w.running ? "ok" : "warn"}">${w.running ? "On" : "Not running"}</span>${w.status ? ": " + esc(w.status) : ""}</p>`
