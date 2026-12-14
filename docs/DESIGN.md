@@ -1,6 +1,6 @@
-# JASPER engine design (draft)
+# JASPER engine design
 
-Status: **draft spec, not built yet.** Building starts after the Field Station voice spike (field-station #17) picks the speech setup. Decisions marked **Proposed** need Dennis's OK.
+Status: **phase 1 engine core built (v0.1.0)**: text in, action and reply out, with tests. Speech in and out come after the Field Station voice spike (field-station #17) picks the speech setup.
 
 ## What the engine is
 
@@ -21,7 +21,7 @@ mic -> [STT] -> text -> [parser] -> command -> [actions] -> result -> [TTS] -> s
 5. **Log every command.** Text heard, command matched, result, confidence. Stored locally, used to measure accuracy over time.
 6. **Works with old files.** Reads the Field Station note and settings formats as they are. Never changes them.
 
-## How the Field Station uses it (Proposed)
+## How the Field Station uses it (decided Dec 14)
 
 - **Optional add-on.** The Field Station tries `import jasper`. If it isn't installed, voice features stay hidden and the app works exactly as today.
 - **Install on the Pi:** clone this repo to `~/jasper` (public, so no keys needed). The Field Station UPDATE button pulls both repos.
@@ -39,7 +39,7 @@ result.data     # structured data the host can show on screen
 
 - Speech-to-text and text-to-speech sit behind small adapter classes (`Listener`, `Speaker`), so Vosk, Piper or espeak-ng can be swapped without touching the parser.
 
-## Personal settings (Proposed)
+## Personal settings (decided Dec 14)
 
 - Runtime settings (personality, nudge rules) live in `FieldNotes/settings/jasper/`, synced by Syncthing like the other Field Station settings. Editable from the phone.
 - The private notes about Dennis live in a separate private repo and are for planning, not for the running engine.
@@ -47,7 +47,7 @@ result.data     # structured data the host can show on screen
 
 ## Phases
 
-**Phase 1: commands (offline)**
+**Phase 1: commands (offline)**. Engine core done: `jasper/engine.py`, allow-list in `COMMANDS`. Left: hook into the Field Station (field-station #37) and hold-to-talk.
 - Hold-to-talk now, wake word later
 - Vosk grammar mode with a fixed command list: "new problem", "quick note", "close loop", "what's next", "read my loops", "spin", "start timer"
 - Anything that isn't a command becomes a quick note
@@ -73,5 +73,4 @@ result.data     # structured data the host can show on screen
 
 - Wake word engine, speaker hardware, voice and personality
 - Mic setup (decided by field-station #17)
-- Package layout and Python version on Pi OS Bookworm
 - How UPDATE pulls two repos without hand-run commands

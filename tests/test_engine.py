@@ -1,0 +1,152 @@
+import datetime
+import json
+import os
+import random
+import tempfile
+import unittest
+
+from jasper import Engine
+from jasper import words
+
+MON_0755 = datetime.datetime(2026, 12, 14, 7, 55)   # a Monday
+
+
+def setup_notes(d):
+    os.makedirs(os.path.join(d, "settings"))
+    with open(os.path.join(d, "settings", "today.md"), "w") as f:
+        f.write("# Today\nOne line per block.\n\n07:00 Wake up, meds, water !now\n"
+                "08:00 [Mon Tue Wed Thu Fri] Work !10\n09:00 [Sat] Market\n17:30 Home, eat\n")
+    with open(os.path.join(d, "settings", "microtasks.md"), "w") as f:
+        f.write("# Micro tasks\n\n- Drink a glass of water\n")
+    notes = {
+        "2026-12-13_0730_dock-4-belt.md": "# Dock 4 belt squeal\nNoticed: 2026-12-13 07:30\nWho: dock team\n"
+                                          "What: Belt squeals\nWhere: dock 4 conveyor\nFix done:\nTags: conveyor\n",
+        "2026-12-12_0900_car-low-beams.md": "# Car low beams\nNoticed: 2026-12-12 09:00\nWhere: driveway\nFix done: \n",
+        "2026-12-11_1400_sensor-12.md": "# Sensor 12 dirty\nNoticed: 2026-12-11 14:00\nFix done: cleaned 2026-12-11 15:00\n",
+        "2026-12-10_0700_buy-milk.md": "# Buy milk\nNoticed: 2026-12-10 07:00\n\nBuy milk\n",
+    }
+    for n, t in notes.items():
+        with open(os.path.join(d, n), "w") as f:
+            f.write(t)
+
+
+class EngineTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.d = self.tmp.name
+        setup_notes(self.d)
+        self.log = os.path.join(self.d, "log.jsonl")
+        self.eng = Engine(self.d, log_path=self.log, now=lambda: MON_0755, rng=random.Random(1))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def say(self, t):
+        return self.eng.handle_text(t)
+
+    def read(self, name):
+        with open(os.path.join(self.d, name)) as f:
+            return f.read()
+
+    def files(self):
+        return sorted(f for f in os.listdir(self.d) if f.endswith(".md"))
+
+    def test_whats_next(self):
+        r = self.say("Jasper, what's next?")
+        self.assertEqual(r.action, "what_next")
+        self.assertEqual(r.reply, "Now: Wake up, meds, water. Next at 8 AM: Work, in 5 minutes.")
+        self.assertEqual(r.data["next"]["in_minutes"], 5)
+
+    def test_whats_next_skips_other_days_and_end_of_day(self):
+        eng = Engine(self.d, log_path=self.log, now=lambda: datetime.datetime(2026, 12, 14, 18, 0))
+        self.assertEqual(eng.handle_text("what's next").reply, "Now: Home, eat. Nothing else today.")
+
+    def test_read_loops(self):
+        r = self.say("read my loops")
+        self.assertEqual(r.reply, "You have 2 open loops. Oldest is Car low beams, 2 days.")
+
+    def test_quick_note_and_fallback(self):
+        r = self.say("quick note call the vet tomorrow")
+        self.assertEqual(r.action, "quick_note")
+        body = self.read(r.data["file"])
+        self.assertEqual(body, "# Call the vet tomorrow\nNoticed: 2026-12-14 07:55\n\nCall the vet tomorrow\n")
+        self.assertTrue(r.data["file"].startswith("2026-12-14_0755_call-the-vet-tomorrow"))
+        r = self.say("the garage light is flickering")
+        self.assertEqual((r.action, r.data["fallback"]), ("quick_note", True))
+
+    def test_quick_note_without_text_asks_host(self):
+        r = self.say("quick note")
+        self.assertEqual(r.data, {"open": "quick"})
+        self.assertEqual(len(self.files()), 4)
+
+    def test_new_problem_is_an_open_loop(self):
+        r = self.say("new problem about the jammed conveyor at dock two")
+        body = self.read(r.data["file"])
+        self.assertIn("What: Jammed conveyor at dock two\n", body)
+        self.assertIn("Fix done: \n", body)
+        self.assertEqual(len(self.eng.notes.open_loops()), 3)
+
+    def test_close_loop_by_name(self):
+        r = self.say("close loop for the car")
+        self.assertEqual(r.reply, "Closed: Car low beams. Nice.")
+        self.assertIn("Fix done: done 2026-12-14 07:55", self.read(r.data["file"]))
+        self.assertEqual([lp["title"] for lp in self.eng.notes.open_loops()], ["Dock 4 belt squeal"])
+
+    def test_close_loop_by_place_and_misheard(self):
+        self.assertEqual(self.say("close loop dock four conveyer").reply, "Closed: Dock 4 belt squeal. Nice.")
+
+    def test_close_loop_unclear(self):
+        r = self.say("close loop")
+        self.assertFalse(r.ok)
+        self.assertIn("Which one", r.reply)
+        r = self.say("close loop banana")
+        self.assertFalse(r.ok)
+        self.assertEqual(len(self.eng.notes.open_loops()), 2)
+
+    def test_spin(self):
+        r = self.say("spin")
+        self.assertEqual(r.action, "spin")
+        self.assertTrue(r.reply.startswith("Try this: "))
+
+    def test_timer(self):
+        self.assertEqual(self.say("start timer twenty five minutes").data["minutes"], 25)
+        self.assertEqual(self.say("set a timer for 5 minutes").data["minutes"], 5)
+        self.assertEqual(self.say("start timer").data["minutes"], 10)
+        self.assertEqual(self.say("timer one hour").reply, "Timer set for 1 hour.")
+
+    def test_nothing_heard(self):
+        self.assertEqual(self.say("  jasper ").action, "none")
+        self.assertEqual(len(self.files()), 4)
+
+    def test_log(self):
+        self.say("what's next")
+        self.eng.handle_text("spin", confidence=0.91)
+        with open(self.log) as f:
+            lines = [json.loads(ln) for ln in f]
+        self.assertEqual([(x["action"], x["confidence"]) for x in lines], [("what_next", None), ("spin", 0.91)])
+
+    def test_missing_folder_does_not_crash(self):
+        eng = Engine(os.path.join(self.d, "nope"), log_path=self.log, now=lambda: MON_0755)
+        for t in ["what's next", "read my loops", "spin", "close loop car"]:
+            self.assertFalse(eng.handle_text(t).reply == "")
+        self.assertFalse(os.path.exists(os.path.join(self.d, "nope", "settings")))
+
+    def test_grammar(self):
+        g = self.eng.grammar()
+        self.assertIn("what's next", g)
+        self.assertIn("read my loops", g)
+
+
+class WordsTest(unittest.TestCase):
+    def test_numbers(self):
+        self.assertEqual([words.number(t) for t in ["twenty five", "15", "fifteen minutes", "half an hour", "none"]],
+                         [25, 15, 15, 30, None])
+
+    def test_say(self):
+        self.assertEqual(words.say_time("17:30"), "5:30 PM")
+        self.assertEqual(words.duration(75), "1 hour 15 minutes")
+        self.assertEqual(words.duration(1), "1 minute")
+
+
+if __name__ == "__main__":
+    unittest.main()
