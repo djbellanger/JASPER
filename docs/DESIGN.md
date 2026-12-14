@@ -61,6 +61,52 @@ result.data     # structured data the host can show on screen
 - An AI model answers free-form questions, can only act through the allow-list
 - Notes stay local unless the user says otherwise
 
+## JASPER everywhere (direction, not built)
+
+**Goal:** one JASPER on every personal device (Pi, phone, laptop, later a robot and more), with the same memory everywhere, so the assistant is always with you.
+
+### Who does what
+
+| Layer | Job | Today |
+|---|---|---|
+| **Engine** | Understands a request and picks an action from the allow-list | This repo |
+| **Hosts** | Devices with a screen, mic or speaker. They show and speak results | Field Station Pi, Field Station phone app |
+| **Hub** | One always-on JASPER that every host talks to. Holds the shared state and decides which device acts | Not built |
+| **Transport** | Moves files between devices | Syncthing |
+
+JASPER coordinates, the transport only delivers. Syncthing knows files changed; JASPER knows what they mean ("this loop is open", "this reminder was already shown"). Keeping them apart means the transport can be swapped later without rebuilding JASPER.
+
+### Why not write our own sync
+
+Copying files is the solved part. The hard parts (two devices editing the same note offline, devices finding each other across networks, encryption, deletes coming back, Android stopping background apps) took Syncthing years. JASPER's value is the coordination on top, so effort goes there.
+
+### Stages
+
+1. **Engine in each host (now).** Each device runs the engine against its own copy of the notes; Syncthing keeps the copies in step. The Pi gets it first (field-station #37).
+2. **The hub.** The engine also runs as a small service (`python3 -m jasper serve`) on an always-on device at home: the Pi to start, a small home computer later. Hosts send what was heard and get a result back over a simple local API:
+   ```
+   POST /handle   {"text": "what's next", "device": "phone"}   ->  Result
+   GET  /state                                                  ->  loops, schedule, pending nudges
+   ```
+   Every device then answers the same way from the same state. If the hub can't be reached, a host falls back to its own engine and files (stage 1), so nothing stops working offline.
+3. **Coordination.** The hub decides which device should act:
+   - one reminder pings one device (the one in use), not all of them
+   - hand off ("send this to my phone")
+   - knows which devices are around and what each can do (screen, speaker, camera)
+4. **Smarter answers (phase 3)** plug into the hub, still limited to the allow-list.
+
+### Privacy
+
+- The hub runs at home on your own hardware. No public cloud by default.
+- Reaching it away from home uses a private network between your own devices (for example Tailscale or WireGuard), not an open port.
+- Notes stay plain Markdown files, readable without JASPER.
+
+### Open questions
+
+- Which device is the first hub (the Pi 3B+ may be too small once voice and TTS run on it)
+- How hosts sign in to the hub (per-device keys)
+- How "the device in use" is detected (last touched, screen on, nearby)
+
 ## Design principles for behavior
 
 - Comes to you: nudges and check-ins, not something to remember to open
@@ -74,3 +120,4 @@ result.data     # structured data the host can show on screen
 - Wake word engine, speaker hardware, voice and personality
 - Mic setup (decided by field-station #17)
 - How UPDATE pulls two repos without hand-run commands
+- Hub design: see JASPER everywhere above
