@@ -5,17 +5,22 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Matrix;
 import android.graphics.Paint;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.SweepGradient;
 import android.os.Build;
+import android.view.DisplayCutout;
 import android.view.RoundedCorner;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.animation.LinearInterpolator;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /** The portal border: a glowing ring around the whole screen while the panel is open, so it's obvious JASPER is
  *  on. Cyan with an amber streak that spins. Listening: brighter as you talk. Thinking: faster. Speaking: slow
- *  with a pulse. Spec: docs/DESIGN.md, "Assistant panel layout". */
+ *  with a pulse. A small ring also circles the front camera cutout, spinning the other way. Spec: docs/DESIGN.md, "Assistant panel layout". */
 final class Portal extends View {
     static final int OFF = 0, LISTENING = 1, THINKING = 2, SPEAKING = 3;
 
@@ -30,6 +35,8 @@ final class Portal extends View {
     private int state = OFF;
     private float angle, level = 0.35f, target = 0.35f, shown;   // shown: 0 hidden .. 1 full, eased
     private float corner;
+    private final List<RectF> holes = new ArrayList<>();          // camera cutouts, in screen pixels
+    private final List<SweepGradient> holeShaders = new ArrayList<>();
 
     Portal(Context c) {
         super(c);
@@ -42,12 +49,37 @@ final class Portal extends View {
 
     @Override
     public WindowInsets onApplyWindowInsets(WindowInsets in) {
-        // Follow the screen's own rounded corners where Android tells us them
+        readInsets(in);
+        return in;
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        readInsets(getRootWindowInsets());
+    }
+
+    /** The screen's rounded corners and camera cutouts, where Android tells us them. */
+    private void readInsets(WindowInsets in) {
+        if (in == null) return;
         if (Build.VERSION.SDK_INT >= 31) {
             RoundedCorner rc = in.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT);
             if (rc != null && rc.getRadius() > 0) corner = rc.getRadius();
         }
-        return in;
+        if (Build.VERSION.SDK_INT >= 28) {
+            holes.clear();
+            holeShaders.clear();
+            DisplayCutout dc = in.getDisplayCutout();
+            if (dc != null) {
+                for (Rect r : dc.getBoundingRects()) {
+                    if (r.isEmpty()) continue;
+                    holes.add(new RectF(r));
+                    holeShaders.add(new SweepGradient(r.exactCenterX(), r.exactCenterY(),
+                            new int[]{Look.ACCENT, Look.WARN, Look.ACCENT, Look.ACCENT & 0x00FFFFFF | 0x55000000, Look.ACCENT},
+                            new float[]{0f, 0.25f, 0.5f, 0.75f, 1f}));
+                }
+            }
+        }
     }
 
     void set(int s) {
@@ -121,6 +153,34 @@ final class Portal extends View {
             float inset = base * 0.5f;
             box.set(inset, inset, getWidth() - inset, getHeight() - inset);
             c.drawRoundRect(box, corner, corner, paint);
+        }
+        drawHoles(c);
+        paint.setShader(shader);
+    }
+
+    /** A ribbon round each camera cutout: a circle for a punch-hole camera, a pill for a notch. */
+    private void drawHoles(Canvas c) {
+        for (int h = 0; h < holes.size(); h++) {
+            RectF r = holes.get(h);
+            SweepGradient s = holeShaders.get(h);
+            spin.setRotate(-angle * 1.5f, r.centerX(), r.centerY());
+            s.setLocalMatrix(spin);
+            paint.setShader(s);
+            float gap = base * 1.5f;
+            boolean round = Math.abs(r.width() - r.height()) < Math.max(r.width(), r.height()) * 0.25f;
+            for (int i = LAYERS - 2; i >= 0; i--) {
+                float w = base * 0.8f * (1f + i * 0.9f) * (0.7f + 0.5f * level);
+                float alpha = (i == 0 ? 1f : 0.3f / i) * level * shown;
+                paint.setStrokeWidth(w);
+                paint.setAlpha((int) (255 * Math.min(1f, alpha)));
+                if (round) {
+                    c.drawCircle(r.centerX(), r.centerY(), Math.max(r.width(), r.height()) / 2f + gap, paint);
+                } else {
+                    box.set(r.left - gap, r.top - gap, r.right + gap, r.bottom + gap);
+                    float rad = box.height() / 2f;
+                    c.drawRoundRect(box, rad, rad, paint);
+                }
+            }
         }
     }
 }

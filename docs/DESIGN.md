@@ -82,6 +82,7 @@ apps that come with the phone. So the wake word needs our own listener (below).
   - thinking: spins faster
   - speaking: slow spin with a gentle pulse
   - done: fades out
+  - a small ring also circles the front camera cutout, spinning the other way
 - **Stop** while listening ends listening and acts on nothing ("Stopped. Tap Talk again."). Stop while
   speaking cuts the reply short. Either way the panel stays open and closes itself after 6 seconds.
 
