@@ -18,37 +18,67 @@ def slug(text: str) -> str:
     return s[:40] or "note"
 
 
-class Notes:
+class FolderStore:
+    """The notes folder as a plain folder on disk (the Pi, a computer).
+
+    A host that can't hand over a folder path (the phone, where the folder is an Android document tree)
+    passes its own object with the same three methods instead.
+    """
+
     def __init__(self, folder: str):
         self.folder = os.path.expanduser(folder)
 
-    # ----- files
-    def note_files(self) -> list:
-        """Note file names, newest first (names start with the date)."""
+    def names(self) -> list:
+        """File names in the top of the folder."""
         if not os.path.isdir(self.folder):
             return []
-        return sorted((f for f in os.listdir(self.folder) if f.endswith(".md") and f[:4].isdigit()), reverse=True)
+        return [f for f in os.listdir(self.folder) if os.path.isfile(os.path.join(self.folder, f))]
 
-    def read(self, name: str) -> str:
+    def read(self, path: str) -> str:
+        """Text of a file, e.g. "2026-12-14_0900_car.md" or "settings/today.md". "" if it isn't there."""
         try:
-            with open(os.path.join(self.folder, name), encoding="utf-8") as f:
+            with open(os.path.join(self.folder, path), encoding="utf-8") as f:
                 return f.read()
         except OSError:
             return ""
 
+    def write(self, name: str, text: str) -> bool:
+        """Creates or replaces a file in the top of the folder."""
+        try:
+            os.makedirs(self.folder, exist_ok=True)
+            with open(os.path.join(self.folder, name), "w", encoding="utf-8") as f:
+                f.write(text)
+            return True
+        except OSError:
+            return False
+
+
+class Notes:
+    def __init__(self, folder):
+        """folder: a path, or a store object with names(), read(path) and write(name, text)."""
+        self.store = FolderStore(folder) if isinstance(folder, (str, os.PathLike)) else folder
+
+    # ----- files
+    def note_files(self) -> list:
+        """Note file names, newest first (names start with the date)."""
+        return sorted((f for f in self.store.names() if f.endswith(".md") and f[:4].isdigit()
+                       and ".sync-conflict" not in f), reverse=True)
+
+    def read(self, name: str) -> str:
+        return self.store.read(name) or ""
+
     def setting(self, name: str) -> str:
         """A file from settings/, or "" if it isn't there."""
-        return self.read(os.path.join("settings", name))
+        return self.read("settings/" + name)
 
     def _write_new(self, title: str, body: str, now: datetime.datetime) -> str:
-        os.makedirs(self.folder, exist_ok=True)
+        """Saves a new note and returns its file name, or "" if it couldn't be saved."""
+        taken = set(self.store.names())
         base = f"{now:%Y-%m-%d_%H%M}_{slug(title)}"
         name, n = base + ".md", 2
-        while os.path.exists(os.path.join(self.folder, name)):
+        while name in taken:
             name, n = f"{base}-{n}.md", n + 1
-        with open(os.path.join(self.folder, name), "w", encoding="utf-8") as f:
-            f.write(body)
-        return name
+        return name if self.store.write(name, body) else ""
 
     # ----- notes
     def add_quick(self, text: str, now: datetime.datetime) -> str:
@@ -82,9 +112,7 @@ class Notes:
         new = re.sub(r"^Fix done:[ \t]*$", f"Fix done: {how} {now:%Y-%m-%d %H:%M}", txt, count=1, flags=re.M)
         if new == txt:
             return False
-        with open(os.path.join(self.folder, name), "w", encoding="utf-8") as f:
-            f.write(new)
-        return True
+        return bool(self.store.write(name, new))
 
     # ----- settings
     def micro_tasks(self) -> list:

@@ -60,8 +60,9 @@ def _match(text: str):
 
 
 class Engine:
-    def __init__(self, notes_dir: str = "~/FieldNotes", log_path: str = None, now=None, rng=None):
-        """now: a function returning the current datetime (tests pass a fixed one). rng: a random.Random."""
+    def __init__(self, notes_dir="~/FieldNotes", log_path: str = None, now=None, rng=None):
+        """notes_dir: the notes folder, or a store object (see notes.FolderStore) for hosts without a plain folder.
+        now: a function returning the current datetime (tests pass a fixed one). rng: a random.Random."""
         self.notes = Notes(notes_dir)
         self.log_path = os.path.expanduser(log_path or "~/.local/share/jasper/log.jsonl")
         self.now = now or datetime.datetime.now
@@ -127,6 +128,8 @@ class Engine:
             # nothing to save yet: the host opens its problem note screen
             return Result("new_problem", "What's the problem?", {"open": "problem"})
         name = self.notes.add_problem(subject[:1].upper() + subject[1:], self.now())
+        if not name:
+            return Result("new_problem", "I couldn't save that. Check the notes folder.", {}, ok=False)
         return Result("new_problem", "Problem saved. It's an open loop until it's fixed.", {"file": name})
 
     def quick_note(self, subject="", fallback=False) -> Result:
@@ -134,6 +137,8 @@ class Engine:
             return Result("quick_note", "Go ahead.", {"open": "quick"})
         text = subject[:1].upper() + subject[1:]
         name = self.notes.add_quick(text, self.now())
+        if not name:
+            return Result("quick_note", "I couldn't save that. Check the notes folder.", {"fallback": fallback}, ok=False)
         return Result("quick_note", "Saved as a note." if fallback else "Noted.", {"file": name, "fallback": fallback})
 
     def close_loop(self, subject="") -> Result:

@@ -1,6 +1,6 @@
 # JASPER engine design
 
-Status: **phase 1 engine core built (v0.1.0)**: text in, action and reply out, with tests. Speech in and out come after the Field Station voice spike (field-station #17) picks the speech setup.
+Status: **phase 1 engine core built (v0.2.0)**: text in, action and reply out, with tests. Speech in and out come after the Field Station voice spike (field-station #17) picks the speech setup.
 
 ## What the engine is
 
@@ -38,6 +38,17 @@ result.data     # structured data the host can show on screen
 ```
 
 - Speech-to-text and text-to-speech sit behind small adapter classes (`Listener`, `Speaker`), so Vosk, Piper or espeak-ng can be swapped without touching the parser.
+
+## How the phone app uses it (decided Dec 14)
+
+- **Same engine, not a copy.** The Android app runs this Python package inside the app (Chaquopy). Its build
+  pulls this repo, so a new command here reaches the phone with the next app build. No second version to keep
+  in step.
+- **Storage:** the phone can't give the engine a folder path, so it passes a small store object
+  (`names`, `read`, `write`) that goes through the folder the app already has permission for.
+- **Clock:** the phone passes the current local time in, so times match the phone's clock and time zone.
+- **What the phone adds:** a JASPER tab (type or talk, replies shown and spoken aloud), a JASPER home screen
+  tile that goes straight to listening, and `start timer` uses the same alarm as Spin.
 
 ## Personal settings (decided Dec 14)
 

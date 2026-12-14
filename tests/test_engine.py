@@ -150,3 +150,66 @@ class WordsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DictStore:
+    """Stands in for a host that isn't a plain folder (the phone). read() returns None for missing files,
+    like a Java null would."""
+
+    def __init__(self, files, can_write=True):
+        self.files, self.can_write = dict(files), can_write
+
+    def names(self):
+        return [n for n in self.files if "/" not in n]
+
+    def read(self, path):
+        return self.files.get(path)
+
+    def write(self, name, text):
+        if self.can_write:
+            self.files[name] = text
+        return self.can_write
+
+
+class StoreTest(unittest.TestCase):
+    def make(self, can_write=True):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        setup_notes(tmp.name)
+        files = {}
+        for root, _, names in os.walk(tmp.name):
+            for n in names:
+                p = os.path.join(root, n)
+                with open(p) as f:
+                    files[os.path.relpath(p, tmp.name)] = f.read()
+        self.store = DictStore(files, can_write)
+        return Engine(self.store, log_path=os.path.join(tmp.name, "log.jsonl"), now=lambda: MON_0755,
+                      rng=random.Random(1))
+
+    def test_reads_through_store(self):
+        eng = self.make()
+        self.assertEqual(eng.handle_text("what's next").reply,
+                         "Now: Wake up, meds, water. Next at 8 AM: Work, in 5 minutes.")
+        self.assertIn("2 open loops", eng.handle_text("read my loops").reply)
+
+    def test_writes_through_store(self):
+        eng = self.make()
+        r = eng.handle_text("quick note buy bread")
+        self.assertTrue(r.ok)
+        self.assertIn("Noticed: 2026-12-14 07:55", self.store.files[r.data["file"]])
+        r = eng.handle_text("close loop car")
+        self.assertTrue(r.ok)
+        self.assertIn("Fix done: done 2026-12-14 07:55", self.store.files["2026-12-12_0900_car-low-beams.md"])
+
+    def test_missing_settings_are_fine(self):
+        eng = self.make()
+        del self.store.files[os.path.join("settings", "today.md")]
+        self.assertTrue(eng.handle_text("what's next").reply)
+
+    def test_failed_save_says_so(self):
+        eng = self.make(can_write=False)
+        for t in ("quick note buy bread", "new problem gate stuck", "remember the bins"):
+            r = eng.handle_text(t)
+            self.assertFalse(r.ok, t)
+            self.assertIn("couldn't save", r.reply)
+        self.assertFalse(eng.handle_text("close loop car").ok)

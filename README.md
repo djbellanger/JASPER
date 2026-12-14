@@ -4,7 +4,7 @@
 
 Its first body is the [Field Station](https://github.com/djbellanger/field-station), a DIY wearable field-notes computer (Raspberry Pi 3B+, 5" touchscreen). Later, the same engine is meant to run a robot.
 
-**Status:** phase 1 engine core (v0.1.0): typed or recognized text in, one action and a short reply out. No microphone or speaker code yet. See [docs/DESIGN.md](docs/DESIGN.md).
+**Status:** phase 1 engine core (v0.2.0): typed or recognized text in, one action and a short reply out. No microphone or speaker code yet. See [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Try it
 
@@ -41,6 +41,18 @@ r = engine.handle_text("read my loops")
 r.action   # "read_loops"
 r.reply    # "You have 2 open loops. Oldest is Car low beams, 2 days."
 r.data     # details to draw on screen
+```
+
+If the host can't hand over a folder path (on Android the notes folder is a document tree, not a path), pass
+any object with these three methods instead of the path:
+
+```python
+class MyStore:
+    def names(self): ...             # file names in the top of the notes folder
+    def read(self, path): ...        # text of "a-note.md" or "settings/today.md", "" or None if missing
+    def write(self, name, text): ... # create or replace a file in the top of the folder, True if it worked
+
+engine = Engine(notes_dir=MyStore())
 ```
 
 ## Tests
