@@ -41,7 +41,7 @@ jobs:
             mkdir -p signing && echo "$KEY_B64" | base64 -d > signing/jasper.jks
             echo "SIGNED=1" >> "$GITHUB_ENV"
           else
-            echo "::warning::No JASPER_KEYSTORE_B64 secret yet. Publishing a preview signed with a throwaway key."
+            echo "::warning::No JASPER_KEYSTORE_B64 secret. Building with a throwaway key and not publishing."
           fi
 
       - name: Build
@@ -56,17 +56,6 @@ jobs:
         with:
           name: JASPER-apk
           path: JASPER.apk
-
-      - name: Publish a preview (no signing secrets yet; each preview is a one-off that won't update over another)
-        if: env.SIGNED != '1'
-        working-directory: .
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          VER=$(grep -oP 'versionName = "\K[^"]+' android/app/build.gradle.kts)
-          gh release create "android-v$VER-preview.${{ github.run_number }}" JASPER.apk --prerelease \
-            --title "JASPER Android $VER preview ${{ github.run_number }}" \
-            --notes "Preview to try JASPER before the app's signing key is set up. To move to a newer preview or the first signed build, uninstall this one first (your notes are safe in FieldNotes)."
 
       - name: Publish (full release when the changelog has this version, otherwise a test pre-release)
         if: env.SIGNED == '1'

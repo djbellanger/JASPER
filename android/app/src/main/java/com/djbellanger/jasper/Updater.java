@@ -19,10 +19,10 @@ import java.util.TimeZone;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Finds the newest JASPER app build on GitHub Releases and downloads it. Test builds and previews count. */
+/** Finds the newest JASPER app build on GitHub Releases and downloads it. Test builds count; the early preview builds (other signing keys) are skipped. */
 class Updater {
     static final String RELEASES = "https://api.github.com/repos/djbellanger/JASPER/releases?per_page=30";
-    static final Pattern TAG = Pattern.compile("^android-v(\\d+)\\.(\\d+)\\.(\\d+)(?:-(?:dev|preview)\\.(\\d+))?$");
+    static final Pattern TAG = Pattern.compile("^android-v(\\d+)\\.(\\d+)\\.(\\d+)(?:-dev\\.(\\d+))?$");
 
     interface Progress { void update(int percent); }
 
