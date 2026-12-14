@@ -124,20 +124,21 @@ Not in this step: texting, cancelling alarms, named songs.
 Say **"Hey Jasper"**, the panel opens and listens, then everything works as if you long-pressed power.
 The main goal: never wake up from ordinary talk, TV or music.
 
-**How it listens**
-- Vosk small English model, offline, in grammar mode. It only knows "hey jasper" and "anything else", so it
-  can't follow conversation, and nothing it hears goes anywhere.
+**How it listens** (changed Dec 14: Vosk in grammar mode never woke on the real phone)
+- A keyword spotter, sherpa-onnx, offline: a tiny speech model (about 5 MB, inside the app, no download)
+  built only to catch set phrases. It doesn't follow conversation, and nothing it hears goes anywhere.
+- Phrases are in `assets/kws/keywords.txt`, as the model's word pieces, with a few spellings of each.
 - Runs in a foreground service with the notification "JASPER is listening" and **Pause** / **Stop** buttons.
-- Model: one-time download (about 40 MB) from the Vosk site when you first turn it on, kept in the app's
-  storage. Not inside the APK, so app updates stay small.
+- The Phone assistant screen has a checklist (assistant, microphone, listening service), a live mic level,
+  and the last wake phrase it caught, so it's clear where it's stuck.
 
 **What counts as a wake (all must be true)**
 1. Both words: "hey jasper" (also "okay jasper"). "Jasper" on its own never wakes it in this stage.
-2. It's how you start talking: a pause before "hey". "I told hey Jasper to..." in the middle of a
-   sentence doesn't count.
-3. Vosk is sure of both words: at or above the **Sensitivity** setting (Low, Normal, High; Normal to start).
-4. JASPER isn't the one talking. It ignores itself while speaking a reply.
-5. Not within 3 seconds of the last wake.
+2. The spotter is sure enough, set by **Sensitivity** (Low, Normal, High; Normal to start). High wakes
+   more easily. The "pause before hey" rule was dropped with the switch; the spotter only fires on the
+   whole two-word phrase. To be checked on the real phone.
+3. JASPER isn't the one talking. It ignores itself while speaking a reply.
+4. Not within 3 seconds of the last wake.
 
 **When it doesn't listen**
 - During phone and video calls, while the panel is already open (the panel needs the mic), and while
@@ -154,7 +155,11 @@ The main goal: never wake up from ordinary talk, TV or music.
 - Stage C, "Jasper" anywhere in a sentence ("what's next, Jasper"). It's the one most likely to trigger
   from random sentences. When we get there, the rule will be: "Jasper" must be at the very start or very
   end with a pause, and the sentence must be a known command. Never a note, never "call" or "open".
-- A custom-trained wake word model. Only if "hey jasper" in grammar mode wakes by mistake too often.
+- A custom-trained wake word model. Only if the spotter misses or wakes by mistake too often.
+
+**Sounds:** the phone's speech recognizer beeps when the panel starts and stops listening. Until JASPER has
+its own sounds, the panel mutes the music, notification and system sounds while the recognizer starts and
+stops (only the ones that weren't already muted), then puts them back.
 
 ### Rules
 

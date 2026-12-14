@@ -42,6 +42,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         Actions.watchTorch(getApplicationContext());
+        Panel.restoreSound(this);
         getWindow().setStatusBarColor(Look.BG);
         getWindow().setNavigationBarColor(Look.BG);
         web = new WebView(this);
@@ -320,7 +321,13 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_WAKE));
         }
 
-        @JavascriptInterface public void setWakeSens(String s) { Wake.setSensitivity(MainActivity.this, s); }
+        @JavascriptInterface public void setWakeSens(String s) {
+            Wake.setSensitivity(MainActivity.this, s);
+            if (WakeService.running) {   // the spotter reads Sensitivity when it starts
+                WakeService.stop(MainActivity.this);
+                WakeService.start(MainActivity.this);
+            }
+        }
 
         /** off, always or charging. Returns "" or a short reason it can't be turned on yet. */
         @JavascriptInterface public String setWakeMode(String m) {
@@ -342,23 +349,9 @@ public class MainActivity extends Activity {
                 }
                 if (!need.isEmpty()) requestPermissions(need.toArray(new String[0]), REQ_WAKE);
             });
-            if (Wake.modelReady(MainActivity.this)) {
-                WakeService.stop(MainActivity.this);   // restart so the new mode is picked up at once
-                WakeService.start(MainActivity.this);
-            } else {
-                downloadModel();
-            }
+            WakeService.stop(MainActivity.this);   // restart so the new mode is picked up at once
+            WakeService.start(MainActivity.this);
             return "";
-        }
-
-        /** Gets the speech model (about 40 MB), then starts listening. Progress through onWake(). */
-        @JavascriptInterface public void downloadModel() {
-            if (Wake.progress >= 0) return;
-            new Thread(() -> {
-                boolean ok = Wake.download(MainActivity.this, () -> js("window.onWake && onWake()"));
-                if (ok) runOnUiThread(() -> WakeService.start(MainActivity.this));
-                js("window.onWake && onWake()");
-            }).start();
         }
 
         /** "0.1.0 (build 5)" */

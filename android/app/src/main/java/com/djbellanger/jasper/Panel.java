@@ -8,6 +8,7 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
+import android.media.AudioManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.speech.RecognitionListener;
@@ -50,6 +51,12 @@ public class Panel extends VoiceInteractionSession {
     private FrameLayout frame;   // holds the card, and the intro on top when it plays
     private WebView intro;       // "introduce yourself": full-screen animation (assets/intro.html)
     private Portal portal;       // glowing border around the whole screen while JASPER is on
+    // The phone's speech recognizer beeps when it starts and stops listening, and Android has no switch for
+    // it. Until JASPER has its own sounds, we mute these streams around it, and only the ones we muted.
+    private static final int[] BEEP_STREAMS = {AudioManager.STREAM_MUSIC, AudioManager.STREAM_NOTIFICATION,
+            AudioManager.STREAM_SYSTEM};
+    private final java.util.List<Integer> mutedByUs = new java.util.ArrayList<>();
+    private final Runnable unmute = this::unmuteBeeps;
 
     Panel(Context c) {
         super(c);
@@ -64,6 +71,7 @@ public class Panel extends VoiceInteractionSession {
         super.onCreate();
         edgeToEdge();
         Actions.watchTorch(getContext().getApplicationContext());
+        restoreSound(getContext());
         tts = new TextToSpeech(getContext(), s -> main.post(() -> {
             ttsReady = s == TextToSpeech.SUCCESS;
             if (ttsPending != null) {
@@ -261,6 +269,7 @@ public class Panel extends VoiceInteractionSession {
     @Override
     public void onDestroy() {
         Wake.held = false;
+        unmuteBeeps();
         stopListening();
         if (tts != null) tts.shutdown();
         super.onDestroy();
@@ -271,7 +280,64 @@ public class Panel extends VoiceInteractionSession {
             rec.cancel();
             rec.destroy();
             rec = null;
+            unmuteSoon();
         }
+    }
+
+    private void muteBeeps() {
+        main.removeCallbacks(unmute);
+        AudioManager am = getContext().getSystemService(AudioManager.class);
+        if (am == null) return;
+        for (int st : BEEP_STREAMS) {
+            if (mutedByUs.contains(st)) continue;
+            try {
+                if (am.isStreamMute(st)) continue;   // already muted by you: leave it alone
+                am.adjustStreamVolume(st, AudioManager.ADJUST_MUTE, 0);
+                mutedByUs.add(st);
+                saveMuted(getContext(), mutedByUs);
+            } catch (Exception ignored) {
+                // Do Not Disturb can refuse; then that beep just plays
+            }
+        }
+    }
+
+    /** The stop beep comes a moment after listening ends, so wait it out. */
+    private void unmuteSoon() {
+        main.removeCallbacks(unmute);
+        main.postDelayed(unmute, 900);
+    }
+
+    private void unmuteBeeps() {
+        main.removeCallbacks(unmute);
+        AudioManager am = getContext().getSystemService(AudioManager.class);
+        if (am == null) return;
+        for (int st : mutedByUs) {
+            try {
+                am.adjustStreamVolume(st, AudioManager.ADJUST_UNMUTE, 0);
+            } catch (Exception ignored) { }
+        }
+        mutedByUs.clear();
+        saveMuted(getContext(), mutedByUs);
+    }
+
+    private static void saveMuted(Context c, java.util.List<Integer> list) {
+        StringBuilder b = new StringBuilder();
+        for (int st : list) b.append(st).append(',');
+        c.getSharedPreferences("jasper", Context.MODE_PRIVATE).edit().putString("muted_streams", b.toString()).apply();
+    }
+
+    /** If JASPER was closed while it had the beeps muted, put the sound back. Called when the app or panel starts. */
+    static void restoreSound(Context c) {
+        String saved = c.getSharedPreferences("jasper", Context.MODE_PRIVATE).getString("muted_streams", "");
+        if (saved.isEmpty()) return;
+        AudioManager am = c.getSystemService(AudioManager.class);
+        for (String part : saved.split(",")) {
+            if (part.isEmpty() || am == null) continue;
+            try {
+                am.adjustStreamVolume(Integer.parseInt(part), AudioManager.ADJUST_UNMUTE, 0);
+            } catch (Exception ignored) { }
+        }
+        c.getSharedPreferences("jasper", Context.MODE_PRIVATE).edit().remove("muted_streams").apply();
     }
 
     private void listen() {
@@ -323,6 +389,7 @@ public class Panel extends VoiceInteractionSession {
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
         i.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getContext().getPackageName());
+        muteBeeps();
         rec.startListening(i);
     }
 
@@ -424,7 +491,8 @@ public class Panel extends VoiceInteractionSession {
         }
         status.setText("");
         set(reply, say);
-        glow(Portal.OFF);   // speaking turns it back on as the voice starts
+        glow(Portal.OFF);
+        unmuteBeeps();   // JASPER's own voice uses the music stream   // speaking turns it back on as the voice starts
         if (showIntro) {   // the intro closes the panel itself; speak over it if Speak replies is on
             showIntro();
             if (speakOn(getContext()) && ttsReady) tts.speak(say, TextToSpeech.QUEUE_FLUSH, null, "jasper");

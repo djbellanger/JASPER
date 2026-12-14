@@ -15,8 +15,9 @@ android {
         // versionCode counts up with every CI build so each build installs over the last.
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "0.1.0"
-        // The engine runs as Python inside the app (Chaquopy). Phones are arm64; x86_64 is for the emulator.
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        // The engine runs as Python inside the app (Chaquopy). Phones are arm64. (x86_64, for the emulator,
+        // was dropped to keep the app small: the speech libraries are large.)
+        ndk { abiFilters += listOf("arm64-v8a") }
     }
 
     // The signing key is never in this repo. CI writes it from GitHub secrets (JASPER_KEYSTORE_B64,
@@ -38,6 +39,11 @@ android {
         }
     }
 
+    // Compress the speech libraries inside the APK: a smaller download, unpacked once at install
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+    }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -45,9 +51,10 @@ android {
 }
 
 dependencies {
-    // "Hey Jasper": Vosk speech recognition, offline. The model itself is downloaded in the app (Wake.java).
-    implementation("com.alphacephei:vosk-android:0.3.75")
-    implementation("net.java.dev.jna:jna:5.18.1@aar")
+    // "Hey Jasper": sherpa-onnx keyword spotter, offline (Apache 2.0). It isn't on Maven, so the build
+    // workflow downloads its release AAR into app/libs and checks its SHA-256 first. The model is in assets/kws.
+    implementation(files("libs/sherpa-onnx-2.0.4.aar"))
+    implementation("org.jetbrains.kotlin:kotlin-stdlib:2.1.0")
 }
 
 // The engine itself is the jasper/ package at the top of this repo. The build workflow copies it into

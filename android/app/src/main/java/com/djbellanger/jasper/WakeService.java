@@ -23,14 +23,14 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.SystemClock;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
-import org.vosk.LibVosk;
-import org.vosk.LogLevel;
-import org.vosk.Model;
-import org.vosk.Recognizer;
+import com.k2fsa.sherpa.onnx.FeatureConfig;
+import com.k2fsa.sherpa.onnx.KeywordSpotter;
+import com.k2fsa.sherpa.onnx.KeywordSpotterConfig;
+import com.k2fsa.sherpa.onnx.OnlineModelConfig;
+import com.k2fsa.sherpa.onnx.OnlineStream;
+import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig;
 
-/** Listens for "Hey Jasper" with Vosk, offline, and opens the assistant panel. A foreground service with a
+/** Listens for "Hey Jasper" with a keyword spotter (sherpa-onnx), offline, and opens the assistant panel. A foreground service with a
  *  notification and Pause / Stop buttons. Audio is never saved or sent. Spec: docs/DESIGN.md, "Wake word". */
 public class WakeService extends Service {
     static final String PAUSE = "pause", RESUME = "resume", STOP = "stop";
@@ -38,12 +38,11 @@ public class WakeService extends Service {
     private static final int NOTE_ID = 7;
     private static final int RATE = 16000;
     private static final long COOLDOWN_MS = 3000;
-    // Vosk only knows these. "[unk]" soaks up every other sound, so ordinary talk can't be bent into a wake.
-    private static final String GRAMMAR = "[\"hey jasper\", \"okay jasper\", \"[unk]\"]";
 
     static volatile boolean running;
     static volatile String status = "";
-    static volatile String lastHeard = "";   // the last "hey"/"jasper" it picked up and how sure, for the settings screen
+    static volatile String lastHeard = "";   // the last wake phrase it caught and when, for the settings screen
+    static volatile int level;               // mic level 0-100, so the settings screen shows it hears you
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile boolean alive, paused;
@@ -210,25 +209,52 @@ public class WakeService extends Service {
         r.release();
     }
 
+    /** The keyword spotter, from the model in assets/kws. Sensitivity sets how easily it fires. */
+    private KeywordSpotter makeSpotter() {
+        OnlineTransducerModelConfig t = new OnlineTransducerModelConfig();
+        t.setEncoder("kws/encoder.int8.onnx");
+        t.setDecoder("kws/decoder.int8.onnx");
+        t.setJoiner("kws/joiner.int8.onnx");
+        OnlineModelConfig m = new OnlineModelConfig();
+        m.setTransducer(t);
+        m.setTokens("kws/tokens.txt");
+        m.setNumThreads(1);
+        m.setProvider("cpu");
+        FeatureConfig f = new FeatureConfig();
+        f.setSampleRate(RATE);
+        f.setFeatureDim(80);
+        KeywordSpotterConfig c = new KeywordSpotterConfig();
+        c.setFeatConfig(f);
+        c.setModelConfig(m);
+        c.setKeywordsFile("kws/keywords.txt");
+        float[] k = Wake.spotter(this);
+        c.setKeywordsScore(k[0]);
+        c.setKeywordsThreshold(k[1]);
+        c.setNumTrailingBlanks(1);
+        c.setMaxActivePaths(4);
+        return new KeywordSpotter(getAssets(), c);
+    }
+
     private void listen() {
-        Model model = null;
-        Recognizer rec = null;
+        KeywordSpotter kws = null;
+        OnlineStream stream = null;
         AudioRecord mic = null;
         try {
             setStatus("Getting ready...");
-            LibVosk.setLogLevel(LogLevel.WARNINGS);
-            model = new Model(Wake.modelDir(this).getPath());
-            rec = new Recognizer(model, RATE, GRAMMAR);
-            rec.setWords(true);
+            kws = makeSpotter();
+            stream = kws.createStream("");
             short[] buf = new short[RATE / 10];   // 0.1 s
+            float[] samples = new float[buf.length];
+            boolean skipping = false;
             while (alive) {
                 String why = blocked();
                 if (why != null) {
                     if (mic != null) {
                         closeMic(mic);
                         mic = null;
-                        rec.reset();
+                        kws.reset(stream);
                     }
+                    level = 0;
                     setStatus(why);
                     Thread.sleep(300);
                     continue;
@@ -240,61 +266,53 @@ public class WakeService extends Service {
                         Thread.sleep(2000);
                         continue;
                     }
-                    rec.reset();
+                    kws.reset(stream);
                 }
-                setStatus("Say “Hey Jasper”");
+                setStatus("Say \u201cHey Jasper\u201d");
                 int n = mic.read(buf, 0, buf.length);
                 if (n <= 0) continue;
+                double sum = 0;
+                for (int i = 0; i < n; i++) {
+                    samples[i] = buf[i] / 32768f;
+                    sum += samples[i] * samples[i];
+                }
+                double db = 10 * Math.log10(sum / n + 1e-10);   // about -90 (silence) to 0 (loudest)
+                level = (int) Math.max(0, Math.min(100, (db + 65) * 2));
                 long now = SystemClock.elapsedRealtime();
                 if (now < Wake.quietUntil || now - lastWake < COOLDOWN_MS) {
-                    rec.reset();   // JASPER is talking, or it just woke: drop what's heard
+                    skipping = true;   // JASPER is talking, or it just woke: don't listen to this
                     continue;
                 }
-                if (rec.acceptWaveForm(buf, n)) {
-                    check(rec.getResult());
-                } else if (startsWithWake(field(rec.getPartialResult(), "partial"))) {
-                    check(rec.getFinalResult());   // don't wait for the end of the sentence
+                if (skipping) {
+                    kws.reset(stream);
+                    skipping = false;
+                }
+                stream.acceptWaveform(n == samples.length ? samples : java.util.Arrays.copyOf(samples, n), RATE);
+                while (kws.isReady(stream)) {
+                    kws.decode(stream);
+                    String k = kws.getResult(stream).getKeyword();
+                    if (k != null && !k.isEmpty()) {
+                        kws.reset(stream);
+                        woke(k);
+                    }
                 }
             }
         } catch (InterruptedException ignored) {
             // stopping
         } catch (Throwable e) {
-            setStatus("Stopped: " + e.getClass().getSimpleName());
+            setStatus("Stopped: " + e.getClass().getSimpleName() + (e.getMessage() == null ? "" : ": " + e.getMessage()));
         } finally {
             closeMic(mic);
-            if (rec != null) rec.close();
-            if (model != null) model.close();
+            level = 0;
+            if (stream != null) stream.release();
+            if (kws != null) kws.release();
         }
     }
 
-    private static String field(String json, String key) {
-        try {
-            return new JSONObject(json).optString(key, "");
-        } catch (Exception e) {
-            return "";
-        }
-    }
-
-    private static boolean startsWithWake(String s) {
-        return s.startsWith("hey jasper") || s.startsWith("okay jasper");
-    }
-
-    /** A wake only if "hey"/"okay" is the first thing said (nothing before it, not even "[unk]"), "jasper" comes
-     *  right after, and Vosk is sure enough of both. */
-    private void check(String json) {
-        try {
-            JSONArray words = new JSONObject(json).optJSONArray("result");
-            if (words == null || words.length() < 2) return;
-            JSONObject a = words.getJSONObject(0), b = words.getJSONObject(1);
-            String w0 = a.optString("word"), w1 = b.optString("word");
-            lastHeard = w0 + " " + w1 + " (" + Math.round(Math.min(a.optDouble("conf", 0), b.optDouble("conf", 0)) * 100)
-                    + "% sure, " + new java.text.SimpleDateFormat("h:mm a", java.util.Locale.US).format(new java.util.Date()) + ")";
-            if (!("hey".equals(w0) || "okay".equals(w0)) || !"jasper".equals(w1)) return;
-            double need = Wake.threshold(this);
-            if (a.optDouble("conf", 0) < need || b.optDouble("conf", 0) < need) return;
-        } catch (Exception e) {
-            return;
-        }
+    /** The spotter heard a wake phrase: count it and open the panel. */
+    private void woke(String keyword) {
+        lastHeard = keyword.toLowerCase(java.util.Locale.US).replace('_', ' ') + " at "
+                + new java.text.SimpleDateFormat("h:mm:ss a", java.util.Locale.US).format(new java.util.Date());
         lastWake = SystemClock.elapsedRealtime();
         Wake.countWake(this);
         main.post(() -> {

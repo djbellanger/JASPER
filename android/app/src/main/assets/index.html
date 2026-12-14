@@ -145,7 +145,7 @@ h2{font-size:22px;font-weight:600;margin:8px 0 4px}
     <h2>Phone assistant</h2><p class="sub">Long-press power, or say “Hey Jasper”, to talk to JASPER from any app.</p>
     <div class="card"><h3>Assistant</h3><p id="as-role"></p><button class="btn ghost" id="as-make">Set up</button></div>
     <div class="card"><h3>Hey Jasper</h3>
-      <p>Listens on this phone only, for “Hey Jasper” at the start of what you say. Nothing it hears is kept or sent anywhere.</p>
+      <p>Listens on this phone only, for “Hey Jasper” (or “Okay Jasper”). Nothing it hears is kept or sent anywhere.</p>
       <div class="seg" id="as-mode"><button data-mode="off">Off</button><button data-mode="always">Always</button><button data-mode="charging">While charging</button></div>
       <h4>Sensitivity</h4>
       <div class="seg" id="as-sens"><button data-sens="low">Low</button><button data-sens="normal">Normal</button><button data-sens="high">High</button></div>
@@ -392,25 +392,22 @@ function renderAssist() {
   document.querySelectorAll("#as-mode button").forEach(b => b.classList.toggle("on", b.dataset.mode === (w.mode || "off")));
   document.querySelectorAll("#as-sens button").forEach(b => b.classList.toggle("on", b.dataset.sens === (w.sens || "normal")));
   let st = "";
-  if (w.progress >= 0) st = `<p>Getting the speech model (about 40 MB, one time): ${w.progress}%</p><div class="mbar"><i style="width:${w.progress}%"></i></div>`;
-  else if (w.error) st = `<p class="warn">${esc(w.error)}</p><button class="btn ghost" id="as-get">Try again</button>`;
-  else if (w.mode && w.mode !== "off" && !w.ready) st = `<p>The speech model isn't on the phone yet.</p><button class="btn ghost" id="as-get">Get it (about 40 MB)</button>`;
-  else if (w.mode && w.mode !== "off") {
+  if (w.mode && w.mode !== "off") {
     // Everything Hey Jasper needs, so it's clear where it's stuck
     const row = (ok, text, fix) => `<div class="chk ${ok ? "ok" : "warn"}"><b>${ok ? "\u2713" : "\u2717"}</b><span>${text}</span>${!ok && fix ? fix : ""}</div>`;
     st = `<h4>Checklist</h4>`
       + row(a && w.voiceService, a ? (w.voiceService ? "JASPER is the phone's assistant" : "Assistant is picked, but Android hasn't started it yet. Long-press power once.") : "JASPER isn't the phone's assistant", a ? "" : `<button class="btn ghost" id="as-make2">Set up</button>`)
       + row(w.mic, w.mic ? "Microphone allowed" : "Microphone not allowed", `<button class="btn ghost" id="as-mic">Allow</button>`)
-      + row(w.ready, "Speech model on the phone")
       + row(w.running, w.running ? "Listening service running" : "Listening service not running. Android only lets it start while JASPER is open: open JASPER once after a restart.")
       + `<p>Now: ${esc(w.status || "starting...")}</p>`
+      + (w.running ? `<p>Mic level (talk and it should move):</p><div class="mbar"><i style="width:${w.level || 0}%"></i></div>` : "")
       + `<p>Last heard: ${esc(w.heard || "nothing yet. Say \u201cHey Jasper\u201d now.")}</p>`;
   }
   $("#as-state").innerHTML = st;
   $("#as-count").textContent = w.woke ? `Woke ${w.woke} time${w.woke === 1 ? "" : "s"} today, ${w.empty || 0} with nothing said.` : "";
 }
 window.onWake = () => { if (view === "assist") renderAssist() };
-setInterval(() => { if (view === "assist" && document.visibilityState === "visible") renderAssist() }, 1500);
+setInterval(() => { if (view === "assist" && document.visibilityState === "visible") renderAssist() }, 400);
 $("#as-make").onclick = () => J.makeAssistant();
 $("#as-mode").onclick = e => {
   const b = e.target.closest("[data-mode]"); if (!b || !J.setWakeMode) return;
@@ -423,7 +420,6 @@ $("#as-sens").onclick = e => {
   J.setWakeSens(b.dataset.sens); renderAssist();
 };
 document.body.addEventListener("click", e => {
-  if (e.target.id === "as-get") { J.downloadModel(); renderAssist() }
   if (e.target.id === "as-mic") J.allowMic();
   if (e.target.id === "as-make2") J.makeAssistant();
 });
