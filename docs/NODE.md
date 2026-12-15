@@ -119,6 +119,84 @@ The JASPER phone app is where you run the whole setup, not only chat:
 Other apps don't get JASPER screens of their own. They reach JASPER by voice (long-press power, later the wake
 word), and answers show in JASPER's floating panel at the bottom of the screen, which disappears by itself.
 
+## Pairing and connecting (spec, Proposed Dec 15)
+
+Goal (Dennis): pair the phone and the Pi, and sync notes between them, by following written steps that anyone
+can follow and get the same result. Dennis tests it by disconnecting his phone and Pi and starting over.
+
+### What "connected" means
+
+Two separate links, set up in one pass:
+
+1. **JASPER pairing:** the phone's JASPER app and the Pi's JASPER node trust each other. The app gets a token
+   and can ask the Pi's JASPER things (for now: is it there, what's next, the loops). Later steps build on it.
+2. **Note sync:** the FieldNotes folder is shared between the Pi and the phone with Syncthing (a free sync
+   app, nothing in the cloud). Field Station's notes and theme ride along, as today.
+
+### The Pi side
+
+- **One setup command** (new, in Field Station: `pi/setup.sh`), run once on a fresh Raspberry Pi OS:
+  `curl -sL https://raw.githubusercontent.com/djbellanger/field-station/main/pi/setup.sh | bash`
+  It installs everything and prints what it did: Field Station and its start-at-boot entry, the voice model,
+  JASPER (`~/jasper`), Syncthing (running at boot, with a `FieldNotes` folder ready to share), and the JASPER
+  node service on the home network (`--lan`, port 5277), announced so phones find it by name. It asks for
+  the Pi's password once (you type it). Run it again any time: it fixes what's missing and changes nothing
+  else.
+- **PAIR A PHONE** in Field Station's SETTINGS (or say "Hey Jasper, pair a phone"): the Pi shows a 6-digit
+  code in big numbers for 5 minutes. Five wrong tries and it makes a new code.
+- **PAIRED DEVICES** in SETTINGS: each phone by name, with REMOVE (asks "also stop syncing notes with it?").
+
+### The phone side
+
+- Install two apps: **JASPER** (from its releases page) and **Syncthing-Fork** (Google Play or F-Droid; the
+  old official Syncthing app was retired).
+- JASPER app, sidebar, **Connect a device**:
+  1. Pick the Pi from the list (found on the home Wi-Fi by name), or type its address.
+  2. Type the 6-digit code from the Pi's screen.
+  3. **Sync notes too?** Yes: JASPER asks you to copy your phone's Syncthing ID (Syncthing-Fork: menu, Show
+     device ID, Copy) and paste it. The Pi adds your phone and offers its FieldNotes folder.
+  4. Syncthing-Fork shows "fieldstation wants to share FieldNotes": tap Add, pick where to keep it
+     (a FieldNotes folder in your phone's storage).
+  5. Back in JASPER: **Pick FieldNotes folder** and choose that same folder. Done: the screen shows
+     "Paired with fieldstation, notes syncing".
+- JASPER app, **Connected devices**: the Pi, whether it answers, last sync seen, and **Forget**.
+- Away from home the pairing just waits; nothing is open to the internet. Sync catches up back home.
+
+### Under the hood
+
+- `POST /v1/pair {code, name, syncthing_id?}` -> `{token, node, syncthing_id}`. Only answered on the home
+  network. Tokens are random, one per device, kept in `~/.config/jasper/tokens.json` on the Pi and in the
+  app's private storage on the phone. Every LAN request except `/v1/info` and `/v1/pair` needs the token.
+- Field Station asks the local node for the code (`POST /v1/pair/start`, only from the Pi itself).
+- The Pi's side of Syncthing is set through Syncthing's own local API (its key is on the Pi), so nobody has
+  to open Syncthing's web page on the little screen.
+- The node announces itself as `_jasper._tcp` (the Pi's own name service, set up by the setup script), which
+  the JASPER app's device finder already looks for.
+
+### The written guide
+
+`docs/SETUP.md` in this repo: parts list, then Pi, phone, pair, check it worked, and fixes for the common
+snags (code expired, phone not on the same Wi-Fi, Syncthing folder not showing). Plain steps, one action
+each, with what you should see after each.
+
+### Dennis's test from scratch
+
+1. Back up: on the Pi, a copy of FieldNotes is made by the setup script before it touches anything
+   (`~/FieldNotes-backup-<date>`). The phone's copy stays where it is.
+2. Disconnect: remove the Pi in Syncthing on the phone and the phone in Syncthing on the Pi (files stay),
+   clear the hub address in JASPER. Steps given at the time.
+3. Optional, the truest test: a fresh SD card with Raspberry Pi OS. Otherwise the setup script on the
+   current Pi.
+4. Follow `docs/SETUP.md` word for word; anything unclear or wrong gets fixed in the guide.
+
+### Build order
+
+1. Node: tokens, `/v1/pair`, `/v1/pair/start`, LAN mode with token checks, the Syncthing hookup on the Pi.
+2. Field Station: PAIR A PHONE and PAIRED DEVICES (on a branch until Dennis OKs it, per the Pi rule), and
+   `pi/setup.sh`.
+3. JASPER app: Connect a device, Connected devices.
+4. `docs/SETUP.md`, then Dennis's test.
+
 ## Network watch on the phone (spec, shelved Dec 15)
 
 Dennis: run it from the phone app for now, on until he stops it. The Pi hub version below comes later.
