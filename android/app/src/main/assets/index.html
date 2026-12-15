@@ -241,7 +241,7 @@ function render() {
   const log = $("#log");
   if (!chat.length && !busy) {
     log.className = "empty";
-    log.innerHTML = `<div class="hello">${MARK}<h1>How can I help?</h1><p>Talk or type. Anything that isn't a command is saved as a note.</p></div>
+    log.innerHTML = `<div class="hello">${MARK}<h1>How can I help?</h1><p>Talk or type. To save a note, start with “note”.</p></div>
       ${setupCards()}<div class="chips">${SUGGEST.map(([l, t]) => `<button data-ask="${esc(t)}">${esc(l)}</button>`).join("")}</div>`;
   } else {
     log.className = "";

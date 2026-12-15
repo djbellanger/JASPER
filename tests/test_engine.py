@@ -65,14 +65,17 @@ class EngineTest(unittest.TestCase):
         r = self.say("read my loops")
         self.assertEqual(r.reply, "You have 2 open loops. Oldest is Car low beams, 2 days.")
 
-    def test_quick_note_and_fallback(self):
+    def test_quick_note_and_unknown(self):
         r = self.say("quick note call the vet tomorrow")
         self.assertEqual(r.action, "quick_note")
         body = self.read(r.data["file"])
         self.assertEqual(body, "# Call the vet tomorrow\nNoticed: 2026-12-14 07:55\n\nCall the vet tomorrow\n")
         self.assertTrue(r.data["file"].startswith("2026-12-14_0755_call-the-vet-tomorrow"))
-        r = self.say("the garage light is flickering")
-        self.assertEqual((r.action, r.data["fallback"]), ("quick_note", True))
+        before = len(self.files())
+        r = self.say("the garage light is flickering")       # not a command: nothing is saved
+        self.assertEqual((r.action, r.ok), ("unknown", False))
+        self.assertIn("note", r.reply)
+        self.assertEqual(len(self.files()), before)
 
     def test_quick_note_without_text_asks_host(self):
         r = self.say("quick note")
@@ -166,7 +169,7 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(st("torch"), "toggle")
         self.assertEqual(st("flashlight"), "toggle")
         r = self.say("turn on the lights")         # lights are not the flashlight
-        self.assertEqual(r.action, "quick_note")
+        self.assertEqual(r.action, "unknown")
 
     def test_music(self):
         key = lambda t: (self.say(t).action, self.say(t).data["key"])
@@ -196,7 +199,7 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(self.say("previous voice").data, {"step": "previous"})
         self.assertFalse(self.say("use voice 11").ok)
         self.assertFalse(self.say("use voice").ok)
-        self.assertEqual(self.say("voice note buy milk").action, "quick_note")   # not a voice command
+        self.assertEqual(self.say("voice note buy milk").action, "unknown")   # not a voice command
 
     def test_list_voices_and_speaking(self):
         self.assertEqual(self.say("which voice is this").action, "list_voices")

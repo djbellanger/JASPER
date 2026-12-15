@@ -169,8 +169,9 @@ class Engine:
             action, subject = _match(t)
             self._said = t
             if action is None:
-                # anything that isn't a command becomes a quick note, so nothing said is lost
-                r = self.quick_note(heard.strip(), fallback=True)
+                # not a command: say so, and save nothing (a typo shouldn't turn into a note)
+                r = Result("unknown", "I don't know that one. To save it as a note, start with \"note\".",
+                           {}, ok=False)
             else:
                 r = getattr(self, action)(subject)
             r.heard = heard
@@ -229,14 +230,14 @@ class Engine:
             return Result("new_problem", "I couldn't save that. Check the notes folder.", {}, ok=False)
         return Result("new_problem", "Problem saved. It's an open loop until it's fixed.", {"file": name})
 
-    def quick_note(self, subject="", fallback=False) -> Result:
+    def quick_note(self, subject="") -> Result:
         if not subject:
             return Result("quick_note", "Go ahead.", {"open": "quick"})
         text = subject[:1].upper() + subject[1:]
         name = self.notes.add_quick(text, self.now())
         if not name:
-            return Result("quick_note", "I couldn't save that. Check the notes folder.", {"fallback": fallback}, ok=False)
-        return Result("quick_note", "Saved as a note." if fallback else "Noted.", {"file": name, "fallback": fallback})
+            return Result("quick_note", "I couldn't save that. Check the notes folder.", {}, ok=False)
+        return Result("quick_note", "Noted.", {"file": name})
 
     def close_loop(self, subject="") -> Result:
         loops = self.notes.open_loops()
@@ -349,7 +350,7 @@ class Engine:
         return Result("help", "Try: what's next, read my loops, new problem, quick note, close loop, spin, "
                               "or start timer. On the phone: set an alarm, call, open an app, flashlight, "
                               "and play, pause or skip music. Say use voice 3 to change my voice. "
-                              "Anything else I'll save as a note.",
+                              "To save a note, start with note.",
                       {"commands": [a for a, _ in COMMANDS]})
 
     # ----- helpers

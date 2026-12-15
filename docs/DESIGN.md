@@ -147,7 +147,7 @@ The main goal: never wake up from ordinary talk, TV or music.
 
 **If it wakes by mistake**
 - The panel opens, hears nothing, and closes in 4 seconds without saying anything. Nothing is saved.
-- After a wake, if what it hears next isn't a command, it is still saved as a note, as now.
+- After a wake, if what it hears next isn't a command, JASPER says he doesn't know it. Nothing is saved.
 - Phone assistant settings show a count, kept on the phone: "Woke 6 times today, 1 with nothing said".
   That's how we tune Sensitivity on the real phone. No audio is kept, only the count.
 
@@ -342,7 +342,7 @@ are extras: with no internet they say so and nothing else breaks.
 **Phase 1: commands (offline)**. Engine core done: `jasper/engine.py`, allow-list in `COMMANDS`. Left: hook into the Field Station (field-station #37) and hold-to-talk.
 - Hold-to-talk now, wake word later
 - Vosk grammar mode with a fixed command list: "new problem", "quick note", "close loop", "what's next", "read my loops", "spin", "start timer"
-- Anything that isn't a command becomes a quick note
+- Anything that isn't a command gets "I don't know that one", and nothing is saved (changed Dec 15: typos were turning into notes). To save a note, start with "note"
 - Reads existing files: notes (open loops = empty `Fix done:`), `settings/today.md`, `settings/microtasks.md`
 
 **Phase 2: spoken replies**
