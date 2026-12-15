@@ -25,6 +25,7 @@ full release; without one, app builds are test pre-releases.
 - Hey Jasper rebuilt on a keyword spotter made for wake words (sherpa-onnx). It's inside the app (about 5 MB), so there's no 40 MB download, and it catches "hey jasper" far more readily. "Okay Jasper" works too. Sensitivity changes take effect right away
 - **Voices**: say "Hey Jasper, use voice 3" (1 to 10) to change JASPER's voice, or "next voice". Up to ten of the phone's offline English voices, mixing American, British, Australian and Indian. Phone assistant has a Voice card: tap a number to hear it. "Be quiet" turns Speak replies off, "talk out loud" turns it on
 - The intro now ends with JASPER's mascot: a square A in a collar and tie pops in where the J was, and his tie swings
+- Ask the time, the date, the weather, math, conversions and days until a date. "Who is" and "what is" answer from Wikipedia; "search for" opens your browser. The weather uses the phone's rough location (JASPER asks once). An **Online / Offline** button next to Voice on turns the internet answers off
 - The Phone assistant screen shows a live mic level while Hey Jasper is on, so you can see it hearing you
 - No more beeps when the panel starts and stops listening (they also used to play together after the panel closed). Sound comes back right after
 - The app is built for arm64 phones only now, to keep it small
@@ -32,6 +33,13 @@ full release; without one, app builds are test pre-releases.
 - Fixed: the message box's bottom row (Voice on/off and the mic button) was squashed flat since the Hey Jasper build
 - Portal border: whenever the assistant panel opens (Hey Jasper or long-press power), a glowing cyan border with a spinning amber streak runs around the whole screen. It glows brighter as you talk, spins faster while JASPER thinks, pulses while it speaks, then fades out. It runs along the very edge of the screen, behind the clock and camera, with a small ring around the front camera
 - Easter egg: "introduce yourself" (or "who are you") plays a full-screen animated introduction of J.A.S.P.E.R. over whatever app is open, or over the chat. Tap to close
+
+## Engine v0.8.0 (2026-12-15)
+
+### Added
+- Everyday commands, offline: the time, the date, math ("what's 15 percent of 80"), unit conversions ("how many cups in a liter", "70 fahrenheit in celsius") and days until a date or holiday ("how many days until Christmas")
+- Online extras: "who is", "what is", "tell me about" answer with the start of the Wikipedia article; "search for" and "google"; the weather now, today and tomorrow ("will it rain tomorrow"), from Open-Meteo. "Set my location to ..." picks the weather's town, "use celsius" switches units, "stay offline" and "go online" turn the internet answers off and on. Only the question or the place is sent; no account or key
+- `jasper.everyday` and `jasper.online`; Engine takes `settings_path`, `online` and `device_location`
 
 ## Engine v0.7.0 (2026-12-15)
 

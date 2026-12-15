@@ -281,7 +281,7 @@ silent. Choice saved in `~/.config/jasper/voice.json`.
 
 Later, optional: the same Piper voices on the phone, so voice 4 sounds the same everywhere.
 
-## Everyday commands (spec, Proposed Dec 15)
+## Everyday commands (decided Dec 15, built in engine v0.8.0)
 
 The basics people expect from a smart assistant. Built into the engine, so the phone, the Pi and any
 later device get them at once. The ones marked offline work with no internet (rule 4). The online ones
@@ -325,11 +325,15 @@ are extras: with no internet they say so and nothing else breaks.
 - Answers show on screen and are spoken when talking is on, like every other reply. Up to 4 seconds to
   answer; slower than that: "Couldn't reach the internet."
 
-### Order to build
+### How it's built
 
-1. Offline ones (time, date, calculate, convert, days until).
-2. look_up and web_search.
-3. Weather and set_location.
+- `jasper/everyday.py`: math, units and dates (offline). `jasper/online.py`: Wikipedia and Open-Meteo, with a
+  4 second limit per request. The engine takes `settings_path` (this device's settings: `location`,
+  `units`, `offline`), `online` (tests pass a fake) and `device_location` (the phone's rough location).
+- "What is", "what's", "how many" and "how much" go through `calculate` first: math and units are answered
+  offline, anything else is looked up. A sum or conversion said on its own ("12 x 8") works too.
+- Phone: `Brain` passes the last known approximate location (never turns on GPS). The message bar has an
+  Online / Offline button. "Search for" opens the browser's search.
 
 ## Personal settings (decided Dec 14)
 

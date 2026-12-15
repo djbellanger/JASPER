@@ -14,7 +14,8 @@ import re
 import time
 from dataclasses import dataclass, field
 
-from . import words
+from . import everyday, words
+from .everyday import MathError
 from .notes import DAYS, Notes
 
 
@@ -64,6 +65,34 @@ COMMANDS = [
     ("speak_replies", ["talk out loud", "speak out loud", "answer out loud", "speak replies", "speak answers",
                        "turn on speaking", "start talking", "talk to me", "be quiet", "stay quiet",
                        "stop talking", "turn off speaking", "quiet mode", "mute yourself", "silent mode"]),
+    # Everyday commands (docs/DESIGN.md, "Everyday commands"). Offline:
+    ("time", ["time", "what time", "what time is it", "what's the time", "whats the time", "what is the time",
+              "tell me the time", "the time", "current time", "got the time"]),
+    ("date", ["date", "the date", "what's the date", "whats the date", "what is the date", "what day is it",
+              "what day is today", "what's today's date", "whats todays date", "what is today's date",
+              "today's date", "todays date", "what's today", "whats today", "what is today", "what's the day",
+              "what is the day"]),
+    ("calculate", ["calculate", "compute", "how much is", "work out", "what's", "whats", "what is", "what are",
+                   "how many", "how much", "convert"]),
+    ("days_until", ["how many days until", "how many days till", "how many days to", "how many days left until",
+                    "days until", "days till", "how long until", "how long till", "how long is it until",
+                    "how many more days until", "how many more days till"]),
+    # Online extras:
+    ("look_up", ["look up", "lookup", "tell me about", "who is", "who was", "who's", "whos", "who are",
+                 "who were", "what was", "what were", "where is", "define", "what does the word"]),
+    ("web_search", ["search", "search for", "search the web for", "google", "search online for",
+                    "look online for"]),
+    ("weather", ["weather", "the weather", "what's the weather", "whats the weather", "what is the weather",
+                 "how's the weather", "hows the weather", "weather today", "weather tomorrow", "forecast",
+                 "what's the forecast", "whats the forecast", "will it rain", "is it going to rain",
+                 "is it raining", "will it snow", "is it going to snow", "is it cold outside",
+                 "is it hot outside", "is it warm outside", "how cold is it", "how hot is it", "how warm is it",
+                 "what's the temperature", "whats the temperature", "what is the temperature", "temperature",
+                 "do i need an umbrella", "do i need a jacket", "do i need a coat"]),
+    ("set_location", ["set my location to", "set my location", "set location to", "set the location to",
+                      "my location is", "i live in", "set weather location to", "weather location"]),
+    ("set_option", ["use celsius", "use fahrenheit", "switch to celsius", "switch to fahrenheit",
+                    "stay offline", "go offline", "work offline", "go online", "work online"]),
     ("help", ["help", "what can you do", "what can i say", "commands"]),
 ]
 
@@ -151,13 +180,23 @@ def _alarm_time(subject: str, now: datetime.datetime):
 
 
 class Engine:
-    def __init__(self, notes_dir="~/FieldNotes", log_path: str = None, now=None, rng=None):
+    def __init__(self, notes_dir="~/FieldNotes", log_path: str = None, now=None, rng=None,
+                 settings_path: str = None, online=None, device_location=None):
         """notes_dir: the notes folder, or a store object (see notes.FolderStore) for hosts without a plain folder.
-        now: a function returning the current datetime (tests pass a fixed one). rng: a random.Random."""
+        now: a function returning the current datetime (tests pass a fixed one). rng: a random.Random.
+        settings_path: this device's own settings (weather location, units, offline). online: the internet
+        side (jasper.online.Online; tests pass a fake). device_location: (lat, lon) when the device knows
+        where it is, like the phone, used for the weather until a location is set."""
         self.notes = Notes(notes_dir)
         self.log_path = os.path.expanduser(log_path or "~/.local/share/jasper/log.jsonl")
         self.now = now or datetime.datetime.now
         self.rng = rng or random.Random()
+        self.settings_path = os.path.expanduser(settings_path or "~/.config/jasper/settings.json")
+        if online is None:
+            from .online import Online
+            online = Online()
+        self.online = online
+        self.device_location = device_location
 
     # ----- entry point
     def handle_text(self, text: str, confidence: float = None) -> Result:
@@ -168,10 +207,14 @@ class Engine:
         else:
             action, subject = _match(t)
             self._said = t
+            self._raw = everyday.loose(heard)     # keeps digits, decimal points and math signs
             if action is None:
-                # not a command: say so, and save nothing (a typo shouldn't turn into a note)
-                r = Result("unknown", "I don't know that one. To save it as a note, start with \"note\".",
-                           {}, ok=False)
+                # a sum or a conversion said on its own ("12 times 8", "70 fahrenheit in celsius")
+                r = self._math_or_units()
+                if r is None:
+                    # not a command: say so, and save nothing (a typo shouldn't turn into a note)
+                    r = Result("unknown", "I don't know that one. To save it as a note, start with \"note\".",
+                               {}, ok=False)
             else:
                 r = getattr(self, action)(subject)
             r.heard = heard
@@ -346,10 +389,208 @@ class Engine:
         return Result("speak_replies", "Okay, I'll keep quiet." if off else "Okay, I'll answer out loud.",
                       {"speak": not off})
 
+    # ----- everyday, offline
+    def time(self, subject="") -> Result:
+        now = self.now()
+        return Result("time", f"It's {words.say_time(f'{now.hour}:{now.minute:02d}')}.", {"time": f"{now:%H:%M}"})
+
+    def date(self, subject="") -> Result:
+        now = self.now()
+        return Result("date", f"It's {now:%A}, {now:%B} {now.day}.", {"date": f"{now:%Y-%m-%d}"})
+
+    def _math_or_units(self):
+        """A Result for a sum or a unit conversion in what was said, or None if it's neither."""
+        try:
+            c = everyday.calculate(self._raw)
+            if c:
+                said, v = c
+                return Result("calculate", f"{said[:1].upper()}{said[1:]} is {everyday.say_number(v)}.",
+                              {"value": v})
+            u = everyday.convert(self._raw)
+            if u:
+                return Result("convert", u[0], {"value": u[1]})
+        except MathError as e:
+            return Result("calculate", str(e), {}, ok=False)
+        except (OverflowError, ValueError, ZeroDivisionError):
+            return Result("calculate", "That number is too big.", {}, ok=False)
+        return None
+
+    def calculate(self, subject="") -> Result:
+        """Also every "what is ..." and "how many ...": math and units stay offline, the rest is looked up."""
+        r = self._math_or_units()
+        if r:
+            return r
+        said = self._said
+        if said.startswith(("calculate", "compute", "work out")):
+            return Result("calculate", "I couldn't work that out. Try something like 12 times 8.", {}, ok=False)
+        if said.startswith("convert"):
+            return Result("convert", "Say convert, an amount, a unit, to, and a unit. Like convert 5 miles to "
+                                     "kilometers.", {}, ok=False)
+        if said.startswith(("how many", "how much")):
+            return Result("unknown", "I don't know that one. To save it as a note, start with \"note\".",
+                          {}, ok=False)
+        return self.look_up(subject)
+
+    def days_until(self, subject="") -> Result:
+        today = self.now().date()
+        found = everyday.target_date(subject, today)
+        if not found:
+            return Result("days_until", "Until when? Say a date like March 3, a day like Friday, or a holiday.",
+                          {}, ok=False)
+        day, name = found
+        n = (day - today).days
+        if n == 0:
+            reply = f"{name} is today!"
+        elif n == 1:
+            reply = f"{name} is tomorrow."
+        else:
+            reply = f"{n} days until {name}."
+        return Result("days_until", reply[:1].upper() + reply[1:], {"days": n, "date": day.isoformat()})
+
+    # ----- everyday, online (they say so when there's no internet)
+    OFFLINE = "I'm offline right now. Say go online to turn answers from the internet back on."
+    NO_NET = "Couldn't reach the internet."
+
+    def _settings(self) -> dict:
+        try:
+            with open(self.settings_path, encoding="utf-8") as f:
+                s = json.load(f)
+            return s if isinstance(s, dict) else {}
+        except (OSError, ValueError):
+            return {}
+
+    def _save_settings(self, **changes) -> bool:
+        s = self._settings()
+        s.update(changes)
+        try:
+            os.makedirs(os.path.dirname(self.settings_path), exist_ok=True)
+            with open(self.settings_path, "w", encoding="utf-8") as f:
+                json.dump(s, f, indent=1)
+            return True
+        except OSError:
+            return False
+
+    def look_up(self, subject="") -> Result:
+        from .online import Offline, first_sentences
+        q = re.sub(r"^(?:a|an|the) ", "", subject.strip()).strip()
+        q = re.sub(r" (?:please|mean|means)$", "", q)
+        if not q:
+            return Result("look_up", "What should I look up?", {}, ok=False)
+        if self._settings().get("offline"):
+            return Result("look_up", self.OFFLINE, {"query": q}, ok=False)
+        try:
+            page = self.online.wiki(q)
+        except Offline:
+            return Result("look_up", self.NO_NET, {"query": q}, ok=False)
+        if not page or not page.get("summary"):
+            return Result("look_up", f"I couldn't find anything on {q}.", {"query": q}, ok=False)
+        if page.get("kind") == "disambiguation":
+            return Result("look_up", f"{page['title']} could mean a few things. Try saying a bit more.",
+                          {"query": q, "title": page["title"]}, ok=False)
+        return Result("look_up", first_sentences(page["summary"]) + " From Wikipedia.",
+                      {"query": q, "title": page["title"], "source": "Wikipedia"})
+
+    def web_search(self, subject="") -> Result:
+        # The phone opens the search in the browser (data: phone, query). Hosts without a browser get a short answer.
+        q = subject.strip()
+        if not q:
+            return Result("web_search", "What should I search for?", {}, ok=False)
+        r = self.look_up(q)
+        r.action = "web_search"
+        r.data.update({"phone": True, "query": q})
+        return r
+
+    def _place(self):
+        loc = self._settings().get("location")
+        if isinstance(loc, dict) and "lat" in loc and "lon" in loc:
+            return loc
+        if self.device_location:
+            lat, lon = self.device_location
+            return {"name": "here", "lat": lat, "lon": lon}
+        return None
+
+    def weather(self, subject="") -> Result:
+        from .online import Offline, SKY, SNOW
+        if self._settings().get("offline"):
+            return Result("weather", self.OFFLINE, {}, ok=False)
+        place = self._place()
+        if not place:
+            return Result("weather", "Where are you? Say set my location to, and your city.",
+                          {"needs_location": True}, ok=False)
+        f = self._settings().get("units", "f") != "c"
+        try:
+            w = self.online.weather(place["lat"], place["lon"], fahrenheit=f)
+        except Offline:
+            return Result("weather", self.NO_NET, {}, ok=False)
+        said = self._said.split()
+        later = "tomorrow" in said
+        days = w.get("days") or []
+        if not days or (later and len(days) < 2):
+            return Result("weather", self.NO_NET, {}, ok=False)
+        day = days[1 if later else 0]
+        when = "tomorrow" if later else "today"
+        deg = lambda x: str(int(round(x))) if x is not None else "?"
+        rain = day.get("rain")
+        rain_txt = f", {int(rain)}% chance of rain" if rain is not None and rain >= 20 else ""
+        now = w.get("now", {})
+        sky_now = SKY.get(now.get("code"), "")
+        sky_day = SKY.get(day.get("code"), "")
+        if any(x in said for x in ("rain", "raining", "umbrella")):
+            p = int(rain or 0)
+            lead = "Yes" if p >= 60 else "Maybe" if p >= 30 else "Probably not"
+            reply = f"{lead}, {p}% chance of rain {when}."
+        elif any(x in said for x in ("snow", "snowing")):
+            reply = f"Yes, snow is likely {when}." if day.get("code") in SNOW else f"No snow expected {when}."
+        elif later:
+            reply = f"Tomorrow: {sky_day + ', ' if sky_day else ''}high {deg(day['high'])}, low {deg(day['low'])}{rain_txt}."
+        elif any(x in said for x in ("cold", "hot", "warm", "temperature", "jacket", "coat")):
+            reply = f"It's {deg(now.get('temp'))} right now. Today: high {deg(day['high'])}, low {deg(day['low'])}."
+        else:
+            reply = (f"Right now it's {deg(now.get('temp'))}{' and ' + sky_now if sky_now else ''}. "
+                     f"Today: high {deg(day['high'])}, low {deg(day['low'])}{rain_txt}.")
+        return Result("weather", reply, {"place": place.get("name"), "weather": w, "units": "f" if f else "c"})
+
+    def set_location(self, subject="") -> Result:
+        from .online import Offline
+        name = subject.strip()
+        if not name:
+            return Result("set_location", "Say set my location to, and your city.", {}, ok=False)
+        if self._settings().get("offline"):
+            return Result("set_location", self.OFFLINE, {}, ok=False)
+        try:
+            found = self.online.geocode(name)
+            w = name.split()
+            for k in range(len(w) - 1, 0, -1):      # "columbus ohio" -> "columbus, ohio"
+                if found:
+                    break
+                found = self.online.geocode(" ".join(w[:k]) + ", " + " ".join(w[k:]))
+        except Offline:
+            return Result("set_location", self.NO_NET, {}, ok=False)
+        if not found:
+            return Result("set_location", f"I couldn't find {name}. Try the city and state.", {}, ok=False)
+        if not self._save_settings(location=found):
+            return Result("set_location", "I couldn't save that.", {}, ok=False)
+        return Result("set_location", f"Weather is for {found['name']} now.", {"location": found})
+
+    def set_option(self, subject="") -> Result:
+        said = self._said
+        if "celsius" in said:
+            ch, reply = {"units": "c"}, "Okay, Celsius from now on."
+        elif "fahrenheit" in said:
+            ch, reply = {"units": "f"}, "Okay, Fahrenheit from now on."
+        elif "offline" in said:
+            ch, reply = {"offline": True}, "Okay, I'll stay offline. Say go online to undo it."
+        else:
+            ch, reply = {"offline": False}, "I'm online again."
+        if not self._save_settings(**ch):
+            return Result("set_option", "I couldn't save that.", {}, ok=False)
+        return Result("set_option", reply, ch)
+
     def help(self, subject="") -> Result:
         return Result("help", "Try: what's next, read my loops, new problem, quick note, close loop, spin, "
                               "or start timer. On the phone: set an alarm, call, open an app, flashlight, "
-                              "and play, pause or skip music. Say use voice 3 to change my voice. "
+                              "and play, pause or skip music. Ask the time, the date, the weather, math, conversions, "
+                              "days until a date, or who or what something is. Say use voice 3 to change my voice. "
                               "To save a note, start with note.",
                       {"commands": [a for a, _ in COMMANDS]})
 

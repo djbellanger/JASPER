@@ -28,7 +28,7 @@ import java.util.ArrayList;
 
 /** JASPER's own screen (assets/index.html): set up, chat, talk. The page calls window.J (Bridge below). */
 public class MainActivity extends Activity {
-    static final int REQ_FOLDER = 1, REQ_VOICE = 2, REQ_MIC = 3, REQ_CONTACTS = 4, REQ_WAKE = 5;
+    static final int REQ_FOLDER = 1, REQ_VOICE = 2, REQ_MIC = 3, REQ_CONTACTS = 4, REQ_WAKE = 5, REQ_LOCATION = 6;
     static final String RELEASES = "https://github.com/djbellanger/JASPER/releases";
 
     WebView web;
@@ -242,6 +242,10 @@ public class MainActivity extends Activity {
                 try {
                     JSONObject r = new JSONObject(json);
                     note = Actions.run(MainActivity.this, r, MainActivity.this::startActivity);
+                    if (r.optBoolean("needs_location")) {
+                        r.put("reply", "Allow location, then ask again. Only your rough area is used, for the weather.");
+                        runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_LOCATION));
+                    }
                     if (r.optBoolean("needs_contacts")) {
                         r.put("reply", "Allow contacts, then ask again.");
                         runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.READ_CONTACTS}, REQ_CONTACTS));
@@ -271,6 +275,13 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void hush() { runOnUiThread(() -> { if (tts != null) tts.stop(); }); }
 
         @JavascriptInterface public boolean speakOn() { return Panel.speakOn(MainActivity.this); }
+
+        /** Answers from the internet (look up, search, weather) on or off. */
+        @JavascriptInterface public boolean onlineOn() { return !"true".equals(Brain.option(MainActivity.this, "offline")); }
+
+        @JavascriptInterface public void setOnline(boolean on) {
+            Brain.setOption(MainActivity.this, "offline", on ? "false" : "true");
+        }
 
         /** Voices for the Phone assistant screen. Starts the speech engine if it isn't yet. */
         @JavascriptInterface public String voices() {

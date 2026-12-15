@@ -1,6 +1,7 @@
 package com.djbellanger.jasper;
 
 import android.Manifest;
+import android.app.SearchManager;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
@@ -29,7 +30,8 @@ import java.util.Map;
 /** What the phone does with an answer, beyond showing and saying it. Phone commands (docs/DESIGN.md, stage D)
  *  rewrite the answer's "reply" with what really happened, and may set:
  *  "leave": another app opened, so the panel closes; "quiet": show the reply but don't speak it;
- *  "needs_contacts": the contacts permission is missing. */
+ *  "needs_contacts": the contacts permission is missing. "needs_location": the weather needs the phone's
+ *  approximate location (the app asks for it). */
 final class Actions {
     private Actions() {}
 
@@ -66,7 +68,9 @@ final class Actions {
 
     /** Runs the phone side of an answer. Returns a short note for the screen, or "". */
     static String run(Context c, JSONObject r, Starter s) {
-        if (r == null || !r.optBoolean("ok")) return "";
+        if (r == null) return "";
+        weatherNeedsPlace(c, r);
+        if (!r.optBoolean("ok")) return "";
         JSONObject d = r.optJSONObject("data");
         if (d == null) d = new JSONObject();
         String action = r.optString("action");
@@ -78,6 +82,7 @@ final class Actions {
                 case "open_app": return openApp(c, r, d, s);
                 case "flashlight": return flashlight(c, r, d);
                 case "music": return music(c, r, d);
+                case "web_search": return webSearch(r, d, s);
                 case "set_voice": case "list_voices": case "speak_replies":
                     Voices.handle(c, action, r, d);
                     return "";
@@ -88,6 +93,38 @@ final class Actions {
             return "";
         }
         if (d.has("file")) return "File: " + d.optString("file");
+        return "";
+    }
+
+    /** Weather with no place yet: ask for the phone's approximate location (the app asks; the panel can't). */
+    static void weatherNeedsPlace(Context c, JSONObject r) {
+        JSONObject d = r.optJSONObject("data");
+        if (d == null || !d.optBoolean("needs_location")) return;
+        if (c.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED)
+            return;   // allowed, the phone just doesn't know yet: the engine's reply stands
+        reply(r, "Open JASPER once to allow location, or say set my location to, and your city.", false);
+        flag(r, "needs_location");
+    }
+
+    // ----- web search: opens in the browser
+
+    private static String webSearch(JSONObject r, JSONObject d, Starter s) {
+        String q = d.optString("query", "");
+        if (q.isEmpty()) return "";
+        Intent i = new Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, q)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            s.start(i);
+        } catch (ActivityNotFoundException | SecurityException e) {
+            try {
+                s.start(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(q)))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (ActivityNotFoundException | SecurityException e2) {
+                return "";   // no browser: the short answer the engine found stands
+            }
+        }
+        reply(r, "Searching for " + q + ".", true);
+        flag(r, "leave");
         return "";
     }
 
