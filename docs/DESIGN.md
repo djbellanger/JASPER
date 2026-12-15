@@ -335,6 +335,25 @@ are extras: with no internet they say so and nothing else breaks.
 - Phone: `Brain` passes the last known approximate location (never turns on GPS). The message bar has an
   Online / Offline button. "Search for" opens the browser's search.
 
+## Themes (spec, Proposed Dec 15)
+
+JASPER can wear the same themes as Field Station: Wasteland, Cyberpsychosis, Medic, Amber Terminal, Bunker,
+Arctic, Tactical, Blueprint, Hazard, Night Shift and JASPER, each in dark or light.
+
+- **Match Field Station** (the default): JASPER reads Field Station's theme from the notes folder
+  (`FieldNotes/.state.json`: `theme`, `dark`, and custom colors if set), so changing the theme in Field
+  Station, on the phone or the Pi, changes JASPER too. With no Field Station theme found, JASPER's own.
+- Or pick one theme for JASPER only, and Dark or Light. Phone: a **Theme** card in the sidebar's settings,
+  with a swatch per theme, like Field Station's Style tab.
+- What changes: the app's chat, sidebar and cards, the assistant panel's card, the intro's colors, and on the
+  Pi the answer card. Field Station's seven colors map to JASPER's: background, panel, text (JASPER's accent),
+  mid, dim (lines), warning, alert. Body text is the theme's text color lightened (dark) or darkened (light)
+  so long answers stay easy to read. Themes with scanlines in Field Station get faint scanlines in the app.
+- **Stays JASPER's:** the glowing border (cyan with the amber streak) and the mascot. They're his look on every
+  theme.
+- The palettes live in one file in this repo (`jasper/themes.py`, a copy of Field Station's list) and the
+  app gets them from the engine, so the phone and the Pi always agree.
+
 ## Personal settings (decided Dec 14)
 
 - Runtime settings (personality, nudge rules) live in `FieldNotes/settings/jasper/`, synced by Syncthing like the other Field Station settings. Editable from the phone.
