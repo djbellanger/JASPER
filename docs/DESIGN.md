@@ -191,7 +191,10 @@ animated introduction on the device that heard it, if it has a screen, over what
   the J mark draws itself, J.A.S.P.E.R. drops in letter by letter, then each letter grows into its word,
   one line each: Just, Another, Smart, Personal, Errand, Robot. Then "At your service." About 9 seconds,
   in JASPER's colors. The reply is spoken over it when Speak replies is on. Tap anywhere to close early.
-- A spot is kept in the animation for the mascot, once it's designed.
+- The mascot (decided Dec 15): the A of JASPER as a square A with smooth, continuous corners, wearing a
+  white collar and an amber tie, no face. Near the end of the intro the J mark shrinks away and he pops in
+  its place with a little bounce, then his tie swings. Drawn once in `jasper/mascot.py`; the phone's
+  `intro.html` carries a copy of its SVG (a test checks they match) and the Pi draws the same shapes.
 - Pi: Field Station shows it full screen (`jasper/screen.py`, see JASPER on the Pi).
 
 ## JASPER on the Pi (decided Dec 14)

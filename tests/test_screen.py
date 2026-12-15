@@ -45,3 +45,19 @@ class OverlayTest(unittest.TestCase):
 
     def test_tap_does_nothing_when_idle(self):
         self.assertFalse(self.ov.tap())
+
+
+class MascotTest(unittest.TestCase):
+    def test_shapes_fit_the_box(self):
+        from jasper.mascot import BOX, shapes, svg
+        for part in shapes().values():
+            for poly in part:
+                for x, y in poly:
+                    self.assertTrue(0 <= x <= BOX[0] and 0 <= y <= BOX[1])
+        self.assertIn('class="tie"', svg())
+
+    def test_phone_intro_has_the_same_mascot(self):
+        from jasper.mascot import svg
+        here = os.path.dirname(__file__)
+        with open(os.path.join(here, "..", "android", "app", "src", "main", "assets", "intro.html")) as f:
+            self.assertIn(svg(), f.read(), "run python3 -m jasper.mascot and paste it into intro.html")

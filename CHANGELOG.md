@@ -24,6 +24,7 @@ full release; without one, app builds are test pre-releases.
 - **Phone assistant** in the sidebar now opens its own screen
 - Hey Jasper rebuilt on a keyword spotter made for wake words (sherpa-onnx). It's inside the app (about 5 MB), so there's no 40 MB download, and it catches "hey jasper" far more readily. "Okay Jasper" works too. Sensitivity changes take effect right away
 - **Voices**: say "Hey Jasper, use voice 3" (1 to 10) to change JASPER's voice, or "next voice". Up to ten of the phone's offline English voices, mixing American, British, Australian and Indian. Phone assistant has a Voice card: tap a number to hear it. "Be quiet" turns Speak replies off, "talk out loud" turns it on
+- The intro now ends with JASPER's mascot: a square A in a collar and tie pops in where the J was, and his tie swings
 - The Phone assistant screen shows a live mic level while Hey Jasper is on, so you can see it hearing you
 - No more beeps when the panel starts and stops listening (they also used to play together after the panel closed). Sound comes back right after
 - The app is built for arm64 phones only now, to keep it small
@@ -31,6 +32,11 @@ full release; without one, app builds are test pre-releases.
 - Fixed: the message box's bottom row (Voice on/off and the mic button) was squashed flat since the Hey Jasper build
 - Portal border: whenever the assistant panel opens (Hey Jasper or long-press power), a glowing cyan border with a spinning amber streak runs around the whole screen. It glows brighter as you talk, spins faster while JASPER thinks, pulses while it speaks, then fades out. It runs along the very edge of the screen, behind the clock and camera, with a small ring around the front camera
 - Easter egg: "introduce yourself" (or "who are you") plays a full-screen animated introduction of J.A.S.P.E.R. over whatever app is open, or over the chat. Tap to close
+
+## Engine v0.6.1 (2026-12-15)
+
+### Added
+- JASPER's mascot, a square A in a collar and tie (`jasper.mascot`), appears at the end of the intro on the Pi
 
 ## Engine v0.6.0 (2026-12-14)
 

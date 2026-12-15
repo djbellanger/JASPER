@@ -342,7 +342,8 @@ class Overlay:
 
         # Layout: the J mark shrinks from 1.7 s; the letters give way to the words at 4.1 s
         mark = (34 - 16 * _ease_out((t - 1.7) / 0.7)) * vmin
-        mark = min(mark, 220)
+        mark = base = min(mark, 220)
+        mark += 4 * vmin * _back_out((t - 6.55) / 0.5)
         swap = _ease_out((t - 4.1) / 0.4)
         acro_h = a["letters"][0][0].get_height()
         row_h = int(a["word_font"].get_height() * 1.12)
@@ -353,7 +354,10 @@ class Overlay:
         total = top_h + (bottom_h - top_h) * swap
         y0 = (h - total) / 2
         cx = w / 2
-        self._draw_mark(scene, (cx, y0 + mark / 2), mark, t)
+        gone = _clamp((t - 6.5) / 0.35)            # the J mark gives way to the mascot
+        if gone < 1:
+            self._draw_mark(scene, (cx, y0 + mark / 2), base, t, gone)
+        self._draw_mascot(scene, (cx, y0 + mark / 2), mark, t)
 
         # J.A.S.P.E.R. drops in from 2.1 s
         if swap < 1:
@@ -419,8 +423,6 @@ class Overlay:
                     cur.set_alpha(int(255 * k))
                     scene.blit(cur, (tx + tag.get_width() + 4, ty))
 
-        # Mascot: once it's designed it goes here, in the mark's place or beside the words.
-
         k = _clamp((t - 2.5) / 0.6) * (1 - _clamp((t - 6.4) / 0.5))     # gone before the sign-off
         if k > 0:
             hint = a["hint"]
@@ -433,7 +435,76 @@ class Overlay:
         scene.set_alpha(int(255 * fade))
         surface.blit(scene, (0, 0))
 
-    def _draw_mark(self, scene, center, size, t):
+    def _draw_mascot(self, scene, center, size, t):
+        """The A in a collar and tie (jasper/mascot.py) pops in where the mark was, then the tie swings."""
+        k = (t - 6.6) / 0.6
+        if k <= 0:
+            return
+        pg = self.pg
+        e = _back_out(k)
+        h = max(8, int(size * 0.95 * (0.6 + 0.4 * e)))
+        body, tie, glow = self._mascot_art(h)
+        cx, cy = center[0], center[1] - 0.3 * h * (1 - min(1, e))
+        alpha = int(255 * _clamp(k * 2))
+        swing = 0.0
+        if t > 7.1:
+            tau = t - 7.1
+            swing = 14 * math.exp(-2.2 * tau) * math.sin(2 * math.pi * tau * 1.4)
+        rect = body.get_rect(center=(int(cx), int(cy)))
+        glow.set_alpha(int(alpha * 0.6))
+        scene.blit(glow, glow.get_rect(center=rect.center))
+        body.set_alpha(alpha)
+        scene.blit(body, rect)
+        # rotate the tie around its knot
+        from .mascot import BOX, TIE_PIVOT
+        sc = h / BOX[1]
+        pivot = (rect.x + TIE_PIVOT[0] * sc, rect.y + TIE_PIVOT[1] * sc)
+        rot = pg.transform.rotate(tie, swing) if abs(swing) > 0.2 else tie
+        off = pg.math.Vector2(tie.get_width() / 2 - TIE_PIVOT[0] * sc, tie.get_height() / 2 - TIE_PIVOT[1] * sc)
+        off = off.rotate(-swing)
+        rot.set_alpha(alpha)
+        scene.blit(rot, rot.get_rect(center=(pivot[0] + off.x, pivot[1] + off.y)))
+
+    def _mascot_art(self, h):
+        cache = self.__dict__.setdefault("_mascot_cache", {})
+        if h in cache:
+            return cache[h]
+        from .mascot import BOX, COLORS, shapes
+        pg = self.pg
+        ss = 3                                   # draw big and shrink, for smooth edges
+        sc = h * ss / BOX[1]
+        size = (int(BOX[0] * sc), int(BOX[1] * sc))
+        rgb = lambda hx: tuple(int(hx[i:i + 2], 16) for i in (1, 3, 5))
+        pts = lambda p: [(x * sc, y * sc) for x, y in p]
+        sh = shapes()
+        body = pg.Surface(size, pg.SRCALPHA)
+        pg.draw.polygon(body, rgb(COLORS["a"]), pts(sh["a"][0]))
+        pg.draw.polygon(body, (0, 0, 0, 0), pts(sh["a"][1]))
+        for c in sh["collar"]:
+            pg.draw.polygon(body, rgb(COLORS["collar"]), pts(c))
+        tie = pg.Surface(size, pg.SRCALPHA)
+        pg.draw.polygon(tie, rgb(COLORS["tie"]), pts(sh["tie"][0]))
+        pg.draw.polygon(tie, rgb(COLORS["knot"]), pts(sh["knot"][0]))
+        out = (int(BOX[0] * h / BOX[1]), h)
+        body = pg.transform.smoothscale(body, out)
+        tie = pg.transform.smoothscale(tie, out)
+        if len(cache) > 40:
+            cache.clear()
+        cache[h] = (body, tie, self._glow(body))
+        return cache[h]
+
+    def _draw_mark(self, scene, center, size, t, gone=0.0):
+        if gone > 0:
+            # draw it on its own layer so it can fade and shrink away
+            pg = self.pg
+            n = int(size) + 24
+            layer = pg.Surface((n, n), pg.SRCALPHA)
+            self._draw_mark(layer, (n / 2, n / 2), size, t)
+            k = 1 - 0.4 * gone
+            layer = pg.transform.smoothscale(layer, (max(1, int(n * k)), max(1, int(n * k))))
+            layer.set_alpha(int(255 * (1 - gone)))
+            scene.blit(layer, layer.get_rect(center=(int(center[0]), int(center[1]))))
+            return
         pg = self.pg
         cx, cy = center
         r = size * 0.25            # the ring is 27 of 108 in the phone's drawing
