@@ -138,6 +138,13 @@ on the home network, so it watches, and the phone app shows what it saw.
 
 ### Hub mode
 
+- **JASPER runs on its own on the Pi first** (this is NODE.md step 4). Today Field Station loads JASPER inside
+  itself, and Hey Jasper listens inside Field Station. Instead, the JASPER node service runs at boot whether
+  Field Station is open or not: it holds the mic, hears Hey Jasper, answers, and does network watch. Field
+  Station becomes a client: it asks the node over the API (`127.0.0.1:5277`) and gets a live stream of
+  JASPER's events (wake, heard, answer) so it can still draw the border, the answer card and the intro on
+  the Pi's screen. VOICE NOTE asks the node to let go of the mic while it records. If the node isn't running,
+  Field Station works as it did before JASPER.
 - `python3 -m jasper serve --lan` makes the Pi's node answer on the home network, not just on the Pi. The
   node service (`python3 -m jasper service install`) runs it at every boot.
 - **Pairing** (NODE.md step 3, needed first): on the Pi say "Hey Jasper, pair a phone" (or tap PAIR on
@@ -186,7 +193,8 @@ has **Pause watching** and **Delete history**.
 
 ### Build order
 
-1. Hub mode: the node on the home network, pairing with a code, the app connecting to the Pi.
+1. Hub mode: JASPER as its own service on the Pi with Field Station as a client, the node on the home
+   network, pairing with a code, the app connecting to the Pi.
 2. Device list and new device alerts, on the Network screen and by voice.
 3. `jasper-dns` and the lookups view.
 4. Block lists and blocking.
