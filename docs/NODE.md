@@ -119,7 +119,7 @@ The JASPER phone app is where you run the whole setup, not only chat:
 Other apps don't get JASPER screens of their own. They reach JASPER by voice (long-press power, later the wake
 word), and answers show in JASPER's floating panel at the bottom of the screen, which disappears by itself.
 
-## Network watch on the phone (spec, Proposed Dec 15: first, before the Pi hub)
+## Network watch on the phone (spec, shelved Dec 15)
 
 Dennis: run it from the phone app for now, on until he stops it. The Pi hub version below comes later.
 
@@ -174,7 +174,7 @@ talking to". Phone only for now.
 3. This phone's traffic: the lookup VPN, per-app sites, data use.
 4. Voice answers.
 
-## Hub mode and network watch (spec, later, after the phone version)
+## Hub mode and network watch (spec, shelved Dec 15)
 
 Goal (Dennis): see the traffic on the home network from the JASPER app. The Pi is the hub: it's always on and
 on the home network, so it watches, and the phone app shows what it saw.
