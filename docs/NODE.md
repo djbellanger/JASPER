@@ -119,7 +119,62 @@ The JASPER phone app is where you run the whole setup, not only chat:
 Other apps don't get JASPER screens of their own. They reach JASPER by voice (long-press power, later the wake
 word), and answers show in JASPER's floating panel at the bottom of the screen, which disappears by itself.
 
-## Hub mode and network watch (spec, Proposed Dec 15)
+## Network watch on the phone (spec, Proposed Dec 15: first, before the Pi hub)
+
+Dennis: run it from the phone app for now, on until he stops it. The Pi hub version below comes later.
+
+### What the phone can and can't see
+
+- **Every device on the home Wi-Fi:** yes.
+- **This phone's own traffic, per app:** yes: which sites each app talks to, and how much data each app uses.
+- **Other devices' traffic** (the TV, the speakers): no. A phone can't see that; it needs the router or the
+  Pi hub answering the home's lookups (below). Android also hides other devices' network card IDs, so the
+  maker comes from what devices announce about themselves, not their card.
+
+### Start and stop
+
+- **Network** screen in the sidebar: a big **Start watching** / **Stop** button. While on, a notification
+  says "JASPER is watching your network", with Stop. It keeps running with the app closed, until you stop it
+  or the phone restarts.
+- Two parts, each with its own switch: **Devices** (on by default) and **This phone's traffic** (off until
+  you turn it on, because it needs Android's VPN permission).
+
+### Devices
+
+- Every 2 minutes on Wi-Fi: a quick knock on every address on the home network, plus what devices announce
+  (the speakers, TVs and printers that Devices already finds, and UPnP, which many TVs, consoles and routers
+  answer with their maker and model), plus the names the router gives them.
+- For each device: name, maker and model when it says, address, first seen, last seen, online now. Rename
+  one by tapping it ("Living room TV"). Kept on the phone.
+- **New device:** a notification "New device on your Wi-Fi: Roku Ultra (192.168.1.44)" and New at the top of
+  the list. The first scan learns what's already there without alerting.
+- Only on the home Wi-Fi it first ran on; on other networks it pauses ("Not on your home Wi-Fi").
+
+### This phone's traffic
+
+- A local VPN that never leaves the phone: Android routes only the phone's lookups through JASPER, which
+  passes them on to the normal DNS and notes which app asked for which site. Nothing else goes through it, so
+  speed is unchanged. Android shows a key icon while it's on. It can't run alongside another VPN (Tailscale,
+  work VPNs): the switch says so.
+- Data used per app (today, this week) from Android's own counters. Android asks once for Usage access.
+- Per app: sites it talked to today, busiest first, with the last time, and its data use. Whole phone: busiest
+  apps and sites.
+- Kept 7 days on the phone, then deleted. **Delete history** clears it now. Nothing is sent anywhere.
+- Android's Private DNS set to a specific provider skips the VPN; JASPER says so.
+
+### By voice
+
+"Who's on my network", "anything new on the network", "what's using the most data", "what has Instagram been
+talking to". Phone only for now.
+
+### Build order
+
+1. Network screen, Start / Stop, the watching service and notification.
+2. Devices: the scan, the list, renaming, new device alerts.
+3. This phone's traffic: the lookup VPN, per-app sites, data use.
+4. Voice answers.
+
+## Hub mode and network watch (spec, later, after the phone version)
 
 Goal (Dennis): see the traffic on the home network from the JASPER app. The Pi is the hub: it's always on and
 on the home network, so it watches, and the phone app shows what it saw.
