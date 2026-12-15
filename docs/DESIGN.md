@@ -335,7 +335,7 @@ are extras: with no internet they say so and nothing else breaks.
 - Phone: `Brain` passes the last known approximate location (never turns on GPS). The message bar has an
   Online / Offline button. "Search for" opens the browser's search.
 
-## Themes (spec, Proposed Dec 15)
+## Themes (spec, shelved Dec 15: not now)
 
 JASPER gets his own themes, picked in JASPER and separate from Field Station's (changing one doesn't change
 the other). The default stays JASPER's own look.
