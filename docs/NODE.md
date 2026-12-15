@@ -119,19 +119,77 @@ The JASPER phone app is where you run the whole setup, not only chat:
 Other apps don't get JASPER screens of their own. They reach JASPER by voice (long-press power, later the wake
 word), and answers show in JASPER's floating panel at the bottom of the screen, which disappears by itself.
 
-## Network watch (planned)
+## Hub mode and network watch (spec, Proposed Dec 15)
 
-JASPER becomes the home network's assistant. A phone can't see other devices' traffic, so this runs on the
-hub (the Pi), and the JASPER app shows it:
+Goal (Dennis): see the traffic on the home network from the JASPER app. The Pi is the hub: it's always on and
+on the home network, so it watches, and the phone app shows what it saw.
 
-- **New device alerts:** the hub keeps a list of every device it has seen (by its network address and maker)
-  and tells you when an unknown one joins.
-- **What talks to what:** the hub answers the home network's name lookups (DNS, like Pi-hole), so it sees
-  which sites each device contacts. Lookups of known bad sites (public block lists) are flagged and can be
-  blocked.
-- **Plain answers:** "Jasper, anything new on the network?" reads out new devices and anything flagged.
-- **Limits:** full traffic inspection would need the router itself or a managed switch. DNS and device
-  lists catch most suspicious activity without that, and nothing leaves the house.
+### What "traffic" can mean here, honestly
+
+- **Which devices are on the network:** yes, all of them.
+- **Which sites and services each device talks to, and when:** yes, for almost everything, by having the Pi
+  answer the home's name lookups (DNS). Every device asks "where is netflix.com?" before connecting, so the Pi
+  sees each device's lookups. Smart TVs, speakers, plugs and cameras show up very clearly.
+- **Not seen:** what's inside the traffic (pages, messages, video), and how much data each device uses. That
+  would need the router itself or the Pi sitting between every device and the internet, which slows the
+  whole house down and breaks easily. Not planned.
+- **Gaps:** browsers or phones set to private DNS ("DNS over HTTPS", "Private DNS" on Android) skip the Pi.
+  JASPER can show which devices go quiet that way.
+
+### Hub mode
+
+- `python3 -m jasper serve --lan` makes the Pi's node answer on the home network, not just on the Pi. The
+  node service (`python3 -m jasper service install`) runs it at every boot.
+- **Pairing** (NODE.md step 3, needed first): on the Pi say "Hey Jasper, pair a phone" (or tap PAIR on
+  SYSTEM). The Pi shows a 6-digit code for 5 minutes. In the JASPER app: Hub, Pair, type the code. The app
+  gets a token; every request from the home network needs it. Tokens are listed on both and can be removed.
+- The app finds the Pi by itself (it already lists JASPER nodes under Devices) or by address.
+
+### Network watch on the Pi
+
+1. **Device list.** Every 5 minutes the Pi checks who's on the network (its address table, a quick ping of the
+   home addresses, and the names devices announce). For each device: a name, the maker (from the network
+   card's maker list, downloaded once), its address, first seen, last seen, online now. You can rename
+   devices in the app ("Living room TV"). Phones and laptops that use a private random Wi-Fi address show as
+   "private address".
+2. **New device alerts.** A device never seen before shows at the top as **New** and in "anything new".
+3. **Lookups (the traffic view).** A small DNS service on the Pi (`jasper-dns`) passes every lookup on to the
+   normal internet DNS (Cloudflare and Google, changeable) and writes down which device asked for which name.
+   Per device: the sites it talked to in the last day, busiest first, with the time last seen. A whole-house
+   view: busiest devices and sites. Kept 7 days on the Pi, then deleted. Never sent anywhere.
+4. **Flags and blocking** (last step): names on public block lists (ads, trackers, malware) are flagged in
+   the lists; a switch turns on blocking them for the whole house, like Pi-hole.
+
+### Seeing it
+
+- **Phone, Network screen** (in the sidebar): devices, New at the top, tap one for its sites; the whole
+  house view; flagged lookups. Pull down to refresh.
+- **Voice, anywhere:** "who's on my network", "anything new on the network", "what's the TV been talking to",
+  "what's the busiest device". Answers come from the Pi.
+- Pi screen: answers show in JASPER's card. A full Network screen in Field Station can come later.
+
+### Setup (once)
+
+1. On the Pi, Field Station's SYSTEM screen gets **SET UP NETWORK WATCH**: it installs the node service and
+   `jasper-dns`. DNS needs the Pi's admin rights once, so it asks for the Pi's password (you type it).
+2. In your router's settings (you log in): give the Pi a fixed address (often "DHCP reservation"), then set
+   the router's DNS server to the Pi's address. The app shows the Pi's address and step-by-step help, since
+   every router names these differently.
+3. **Safety net:** if the Pi is off, name lookups fail and the internet seems down for the whole house. So the
+   router's second DNS server stays a public one (1.1.1.1). Some lookups then skip the Pi now and then, but
+   nothing breaks when the Pi is off. The Pi on Ethernet, not Wi-Fi, is best.
+
+### Privacy
+
+Everyone in the house shows up in the lookups, so they should know it's on. The data stays on the Pi. The app
+has **Pause watching** and **Delete history**.
+
+### Build order
+
+1. Hub mode: the node on the home network, pairing with a code, the app connecting to the Pi.
+2. Device list and new device alerts, on the Network screen and by voice.
+3. `jasper-dns` and the lookups view.
+4. Block lists and blocking.
 
 ## Build order
 
