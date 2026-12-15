@@ -281,6 +281,56 @@ silent. Choice saved in `~/.config/jasper/voice.json`.
 
 Later, optional: the same Piper voices on the phone, so voice 4 sounds the same everywhere.
 
+## Everyday commands (spec, Proposed Dec 15)
+
+The basics people expect from a smart assistant. Built into the engine, so the phone, the Pi and any
+later device get them at once. The ones marked offline work with no internet (rule 4). The online ones
+are extras: with no internet they say so and nothing else breaks.
+
+### Offline
+
+| Command | Say | Answer |
+|---|---|---|
+| `time` | "what time is it", "what's the time", "time" | "It's 3:42 PM." |
+| `date` | "what's the date", "what day is it", "what's today's date" | "It's Tuesday, December 15." |
+| `calculate` | "what's 12 times 8", "15 percent of 80", "100 divided by 7", "square root of 81" | "12 times 8 is 96." |
+| `convert` | "convert 5 miles to kilometers", "how many cups in a liter", "70 fahrenheit in celsius" | "5 miles is 8.05 kilometers." |
+| `days_until` | "how many days until Christmas", "days until Friday", "how long until March 3" | "10 days until Christmas." |
+
+- Math is read word by word (plus, minus, times, divided by, over, percent of, squared, square root of),
+  never run as code. Answers round to 2 decimal places.
+- Units: length, weight, volume (cooking too), temperature, speed. Anything else: "I don't know that unit."
+- Holidays it knows by name: New Year's, Valentine's, Halloween, Thanksgiving, Christmas, the Fourth of July.
+
+### Online
+
+| Command | Say | Answer |
+|---|---|---|
+| `look_up` | "who is ...", "what is ...", "tell me about ...", "look up ..." | the first two sentences of the Wikipedia article, and "From Wikipedia." |
+| `weather` | "what's the weather", "will it rain today", "weather tomorrow", "is it cold outside" | "Right now it's 41 and cloudy. Today: high 47, low 33, 60% chance of rain." |
+| `set_location` | "set my location to Columbus, Ohio" | "Weather is for Columbus, Ohio now." |
+| `web_search` | "search for ...", "google ..." | Phone: opens the search in the browser. Pi: same as look_up. |
+
+- **Where answers come from:** Wikipedia's page summaries and Open-Meteo's weather. Both are free and
+  need no account or key. Only the words of the question (or the weather location) are sent; nothing
+  else about you. Everything is still logged only on the device.
+- "What is" questions that are really math ("what is 12 times 8") or already commands ("what is next")
+  stay offline.
+- **Weather location:** said once per device with "set my location to ...", kept in that device's own
+  settings file, not in this repo. The phone uses its own location instead (asks once, approximate
+  location only) until a location is set. Until then the Pi asks for one.
+- Fahrenheit and miles per hour by default. "Use celsius" switches.
+- **Off switch:** "stay offline" / "go online" (and a switch on the phone's settings screen). Offline,
+  these say "I'm offline right now."
+- Answers show on screen and are spoken when talking is on, like every other reply. Up to 4 seconds to
+  answer; slower than that: "Couldn't reach the internet."
+
+### Order to build
+
+1. Offline ones (time, date, calculate, convert, days until).
+2. look_up and web_search.
+3. Weather and set_location.
+
 ## Personal settings (decided Dec 14)
 
 - Runtime settings (personality, nudge rules) live in `FieldNotes/settings/jasper/`, synced by Syncthing like the other Field Station settings. Editable from the phone.
