@@ -121,6 +121,9 @@ word), and answers show in JASPER's floating panel at the bottom of the screen, 
 
 ## Pairing and connecting (spec, Proposed Dec 15)
 
+Folded into [HUB.md](HUB.md) on Dec 16: pairing is now "connecting to the hub". The setup script, the written
+guide and the test from scratch below still apply.
+
 Goal (Dennis): pair the phone and the Pi, and sync notes between them, by following written steps that anyone
 can follow and get the same result. Dennis tests it by disconnecting his phone and Pi and starting over.
 
