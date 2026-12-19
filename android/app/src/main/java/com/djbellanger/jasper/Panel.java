@@ -81,7 +81,7 @@ public class Panel extends VoiceInteractionSession {
                 ttsPending = null;
             }
         }));
-        tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+        Voices.listen(tts, new UtteranceProgressListener() {
             @Override public void onStart(String id) { Wake.talking(); main.post(() -> { busy(true); glow(Portal.SPEAKING); }); }
             @Override public void onDone(String id) {
                 Wake.doneTalking();
@@ -247,6 +247,7 @@ public class Panel extends VoiceInteractionSession {
 
     @Override
     public void onShow(Bundle args, int showFlags) {
+        Voices.sync(getContext());      // a voice picked on a Pi, ready by the time JASPER answers
         super.onShow(args, showFlags);
         wake = args != null && args.getBoolean("wake");
         Wake.held = true;   // "Hey Jasper" lets go of the mic while the panel listens
@@ -259,7 +260,7 @@ public class Panel extends VoiceInteractionSession {
     public void onHide() {
         main.removeCallbacks(autoClose);
         stopListening();
-        if (tts != null) tts.stop();
+        Voices.stop(tts);
         Wake.doneTalking();
         Wake.held = false;
         hideIntro();
@@ -343,7 +344,7 @@ public class Panel extends VoiceInteractionSession {
 
     private void listen() {
         main.removeCallbacks(autoClose);
-        if (tts != null) tts.stop();
+        Voices.stop(tts);
         stopListening();
         busy(false);
         if (getContext().checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -442,7 +443,7 @@ public class Panel extends VoiceInteractionSession {
             set(reply, "Stopped. Tap Talk again.");
         }
         ttsPending = null;
-        if (tts != null) tts.stop();
+        Voices.stop(tts);
         busy(false);
         glow(Portal.OFF);
         main.postDelayed(autoClose, CLOSE_AFTER_MS);

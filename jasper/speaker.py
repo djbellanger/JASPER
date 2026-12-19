@@ -12,6 +12,10 @@ Quick to answer: Piper keeps running with the voice loaded, and its sound stream
 sentence while it's being made, so JASPER starts talking about when his answer shows on screen. busy() covers
 every bit of sound sent to the speaker, so the mic is ignored until he's done.
 
+The same voice everywhere: the voice number is also kept in the notes folder,
+FieldNotes/settings/jasper-voice.json, which syncs like the notes do. Pick voice 9 on one device and every Pi and
+the phone use voice 9 (the same ten Piper voices on each). Whether a device talks out loud stays its own.
+
 Every voice on hand: once Piper and the first voice are here, the other voices download one at a time in the
 background, so "switch to voice 9" later is instant and works offline.
 """
@@ -44,6 +48,7 @@ PIPER_URL = "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/pip
 VOICE_URL = "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/{lang}/{name}/{q}/{lang}-{name}-{q}.onnx"
 DATA = os.path.expanduser("~/.local/share/jasper")
 SETTINGS = os.path.expanduser("~/.config/jasper/voice.json")
+SHARED = os.path.expanduser("~/FieldNotes/settings/jasper-voice.json")   # the voice pick every device follows
 AFTER_TALK = 0.6     # seconds the mic stays ignored after speaking, so JASPER doesn't hear himself
 GAP = 0.6            # silence from Piper that means the answer is finished (sentences inside it come faster)
 
@@ -121,14 +126,17 @@ class _Voice:
 
 class Speaker:
     def __init__(self, on_status=None, data_dir=DATA, settings=SETTINGS, run=None, fetch=None, speak_default=False,
-                 stream=None, aplay="aplay", all_voices=None):
+                 stream=None, aplay="aplay", all_voices=None, shared="auto"):
         """run(cmd, stdin_text) -> returncode and fetch(url, path) are for tests. speak_default: talk until told
         "be quiet" (the hub, a home speaker); otherwise silent until a voice is picked or "talk out loud".
         stream: keep Piper running and stream its sound. all_voices: download every voice in the background.
-        Both default to yes, unless run is a test's fake."""
+        Both default to yes, unless run is a test's fake. shared: the synced voice file every device follows
+        (FieldNotes/settings/jasper-voice.json; None for none); "auto" is that file, unless run is a test's fake."""
         self.on_status = on_status or (lambda text: None)
         self.data_dir = data_dir
         self.settings_path = settings
+        self.shared_path = (SHARED if run is None else None) if shared == "auto" else shared
+        self._shared_seen = None        # (mtime, size) of the shared file when last read
         self._run = run or _run
         self._fetch = fetch or _fetch
         self.stream = (run is None) if stream is None else stream
@@ -138,12 +146,12 @@ class Speaker:
         self._dl_lock = threading.Lock()
         self._getting_all = False
         self.voice, self.speak = 1, bool(speak_default)
-        self._load()
         self.talking = False
         self._quiet_until = 0.0
         self._q = queue.Queue()
+        self._load()
         threading.Thread(target=self._worker, name="jasper-speaker", daemon=True).start()
-        if self.speak and self.stream:
+        if self.speak and self.stream and self._q.empty():
             self._q.put((None, self.voice))     # load the voice now, so the first answer is quick too
         self._get_all_voices()
 
@@ -155,6 +163,45 @@ class Speaker:
             self.voice = s.get("voice", 1) if s.get("voice") in VOICES else 1
             self.speak = bool(s.get("speak", self.speak))
         except (OSError, ValueError):
+            pass
+        self._sync()
+
+    def _sync(self):
+        """Follow the shared voice pick when it changed (another device picked a voice). True if it did."""
+        if not self.shared_path:
+            return False
+        try:
+            st = os.stat(self.shared_path)
+            seen = (st.st_mtime, st.st_size)
+            if seen == self._shared_seen:
+                return False
+            self._shared_seen = seen
+            with open(self.shared_path) as f:
+                n = json.load(f).get("voice")
+        except (OSError, ValueError, AttributeError):
+            return False
+        if n in VOICES and n != self.voice:
+            self.voice = n
+            self._save()
+            if self.speak and self.stream:
+                self._q.put((None, n))          # load it now, so the next answer is quick
+            return True
+        return False
+
+    def _share(self):
+        """Write this device's pick to the shared file, for every other device."""
+        if not self.shared_path:
+            return
+        try:
+            os.makedirs(os.path.dirname(self.shared_path), exist_ok=True)
+            tmp = self.shared_path + ".tmp"
+            with open(tmp, "w") as f:
+                json.dump({"voice": self.voice, "name": VOICES[self.voice][0],
+                           "set": time.strftime("%Y-%m-%dT%H:%M:%S")}, f)
+            os.replace(tmp, self.shared_path)
+            st = os.stat(self.shared_path)
+            self._shared_seen = (st.st_mtime, st.st_size)
+        except OSError:
             pass
 
     def _save(self):
@@ -176,6 +223,7 @@ class Speaker:
         """Do the voice side of a Result and return the reply to show (and speak, when talking is on)."""
         reply = r.reply
         d = r.data or {}
+        self._sync()
         if r.action == "set_voice" and r.ok:
             n = d.get("voice")
             step = d.get("step")
@@ -184,6 +232,7 @@ class Speaker:
             if n in VOICES:
                 self.voice, self.speak = n, True
                 self._save()
+                self._share()
                 reply = f"This is voice {n}, {VOICES[n][3]}."
         elif r.action == "list_voices":
             reply = f"There are {len(VOICES)} voices. This is voice {self.voice}, {VOICES[self.voice][3]}."
@@ -197,6 +246,7 @@ class Speaker:
         return reply
 
     def say(self, text):
+        self._sync()
         self._q.put((text, self.voice))
 
     # ----- speaking, one thing at a time

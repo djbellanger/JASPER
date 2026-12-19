@@ -252,21 +252,30 @@ gets it, and a device that can't talk yet (the Pi with no speaker) keeps the cho
 - The engine works out the number (digits or words, and "for"/"to" heard for 4/2) or next/previous, with
   data `{"voice": n}` or `{"step": "next"}`. The device does the swap and writes the reply. Outside 1 to 10:
   "Pick a voice from 1 to 10."
-- Each device remembers its own choice. Picking a voice also turns talking on; "be quiet" turns it off.
+- **The same voice everywhere (Dec 19):** every device has the same ten Piper voices (table below), and the
+  pick syncs through the notes folder: `FieldNotes/settings/jasper-voice.json`, `{"voice": 9, "name": "cori",
+  "set": "2026-12-19T22:10:00"}`. Picking a voice on any Pi or phone writes it; every other device follows the
+  next time it speaks (the phone checks when the panel opens or the app comes up). The newest pick wins.
+  Talking out loud ("be quiet", Speak replies) stays each device's own, and so does the phone's voice 0.
+  Picking a voice also turns talking on, on that device.
 
-**On the phone (Android voices, `Voices.java`):** the English voices installed on the phone that work
-offline, up to ten, in a fixed order taking turns between American, British, Australian and Indian so the
-first few sound different. 0 is the phone's usual voice (the default). Phone assistant has a Voice card with
-a button per voice: tap to hear it. Picking one turns Speak replies on.
+**On the phone (Piper voices through sherpa-onnx, `Piper.java` and `Voices.java`):** the same ten voices,
+run offline by sherpa-onnx (already in the app for "Hey Jasper"; v1.13.8, as 2.0 no longer turns text into
+Piper's sounds by itself). Each voice downloads the first time it's needed, from sherpa-onnx's GitHub release
+of the Piper voices (about 65 MB; the 19 MB `espeak-ng-data` that every voice uses is kept once), into the
+app's own files. Until it's there the phone's usual voice speaks, and the Voice card shows the download.
+Speech streams to the speaker sentence by sentence. 0 is the phone's usual voice. Phone assistant has a Voice
+card with a button per voice: tap to hear it.
 
 **On the Pi (Piper voices, `jasper/speaker.py`):** used by the listener, so Field Station needs nothing new.
 Talks out loud by default (every Pi has sound now, speaker or not); "be quiet" turns it off and is remembered,
 "talk out loud" turns it back on. Every answer is spoken through the Pi's sound output with `aplay`, and the mic is ignored while it talks. Piper (from its
-GitHub release, for the Pi's chip) and each voice (from the Piper voice library, 15 to 60 MB) download the
+GitHub release, for the Pi's chip) and each voice (from the Piper voice library, about 63 MB, so all ten take
+about 600 MB) download the
 first time they're needed, then work offline; once the first voice is there, the rest download in the
 background, so switching voices is instant later. Piper stays running with the current voice loaded and streams
 its sound to `aplay` as each sentence is ready, so speech starts about when the answer shows on screen. No internet or no Piper: espeak-ng if it's installed, else
-silent. Choice saved in `~/.config/jasper/voice.json`.
+silent. Choice saved in `~/.config/jasper/voice.json`, and followed from the shared file above.
 
 | # | Voice | Sounds like |
 |---|---|---|
@@ -281,7 +290,6 @@ silent. Choice saved in `~/.config/jasper/voice.json`.
 | 9 | cori (medium) | British woman, clear |
 | 10 | danny (low) | American man, quick |
 
-Later, optional: the same Piper voices on the phone, so voice 4 sounds the same everywhere.
 
 ## Everyday commands (decided Dec 15, built in engine v0.8.0)
 

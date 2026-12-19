@@ -76,6 +76,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        Voices.sync(this);      // a voice picked on a Pi
         if (pageReady) js("window.onResume && onResume()");
         WakeService.start(this);   // after a restart, "Hey Jasper" comes back when the app is opened
         if (pendingInstall) {
@@ -137,7 +138,7 @@ public class MainActivity extends Activity {
                 tts = new TextToSpeech(this, st -> {
                     ttsReady = st == TextToSpeech.SUCCESS;
                     if (ttsReady) Voices.ready(tts);
-                    tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {   // "Hey Jasper" ignores JASPER
+                    Voices.listen(tts, new UtteranceProgressListener() {   // "Hey Jasper" ignores JASPER
                         @Override public void onStart(String id) { Wake.talking(); }
                         @Override public void onDone(String id) { Wake.doneTalking(); }
                         @Override public void onError(String id) { Wake.doneTalking(); }
@@ -258,7 +259,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface public void listen() {
             runOnUiThread(() -> {
-                if (tts != null) tts.stop();
+                Voices.stop(tts);
                 Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
                 i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
                 i.putExtra(RecognizerIntent.EXTRA_PROMPT, "Talk to JASPER");
@@ -272,7 +273,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface public void say(String text) { speak(text); }
 
-        @JavascriptInterface public void hush() { runOnUiThread(() -> { if (tts != null) tts.stop(); }); }
+        @JavascriptInterface public void hush() { runOnUiThread(() -> { Voices.stop(tts); }); }
 
         @JavascriptInterface public boolean speakOn() { return Panel.speakOn(MainActivity.this); }
 

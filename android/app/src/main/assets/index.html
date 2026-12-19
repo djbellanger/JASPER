@@ -207,7 +207,7 @@ const J = window.J || {checkHub: a => setTimeout(() => onHub('{"ok":false}'), 10
   findDevices: s => setTimeout(() => onDevices(JSON.stringify([{name: "Living Room TV", kind: "Chromecast / Google speaker or TV", type: "_googlecast._tcp", host: "192.168.1.31", port: 8009}, {name: "fieldstation", kind: "JASPER node", type: "_jasper._tcp", host: "192.168.1.20", port: 5277}])), 200),
   appVersion: () => "browser", folder: () => "", pickFolder() {}, start: () => setTimeout(() => onReady('{"version":"dev","node":{"id":"browser","name":"phone"}}'), 50),
   ask: t => setTimeout(() => onAnswer(JSON.stringify({action: "help", reply: "(browser) You said: " + t, ok: true}), ""), 400),
-  listen() {}, say() {}, hush() {}, speakOn: () => true, setSpeak() {}, onlineOn: () => true, setOnline() {}, voices: () => JSON.stringify({count: 10, current: 3, ready: true, labels: ["American","British","Australian","Indian","American","British","Australian","Indian","American","British"]}), setVoice() {}, isAssistant: () => false, makeAssistant() {}, openReleases() {}, toast: m => console.log(m)};
+  listen() {}, say() {}, hush() {}, speakOn: () => true, setSpeak() {}, onlineOn: () => true, setOnline() {}, voices: () => JSON.stringify({count: 10, current: 9, ready: true, getting: 9, percent: 40, have: [true,false,false,false,false,false,false,false,false,false], labels: ["British man","American man","American woman","American woman, brighter","American man, deeper","American woman, calm","Northern English man","British woman","British woman, clear","American man, quick"]}), setVoice() {}, isAssistant: () => false, makeAssistant() {}, openReleases() {}, toast: m => console.log(m)};
 const store = {
   get: (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v) } catch (e) { return d } },
   set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)) } catch (e) {} },
@@ -428,7 +428,10 @@ function renderVoices() {
     for (let i = 1; i <= v.count; i++) h += `<button data-voice="${i}" class="${v.current === i ? "on" : ""}">${i}</button>`;
     box.innerHTML = h;
   }
-  const cur = v.current >= 1 && v.current <= v.count ? `Voice ${v.current}: ${v.labels[v.current - 1]}.` : "The phone's usual voice.";
+  let cur = v.current >= 1 && v.current <= v.count ? `Voice ${v.current}: ${v.labels[v.current - 1]}.` : "The phone's usual voice.";
+  if (v.current >= 1 && v.have && !v.have[v.current - 1])
+    cur += v.getting === v.current ? ` Downloading, ${v.percent || 0}%. The phone's voice speaks until it's here.` : " Not downloaded yet: it gets it when JASPER next speaks.";
+  if (v.current >= 1) cur += " Every Pi and phone uses this voice too.";
   $("#as-voice-note").textContent = cur + (J.speakOn() ? "" : " Speak replies is off, so you'll only hear it here.");
 }
 $("#as-voice").onclick = e => {

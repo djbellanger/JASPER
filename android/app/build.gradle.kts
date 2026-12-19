@@ -53,8 +53,9 @@ android {
 dependencies {
     // "Hey Jasper": sherpa-onnx keyword spotter, offline (Apache 2.0). It isn't on Maven, so the build
     // workflow downloads its release AAR into app/libs and checks its SHA-256 first. The model is in assets/kws.
-    implementation(files("libs/sherpa-onnx-2.0.4.aar"))
+    implementation(files("libs/sherpa-onnx-1.13.8.aar"))
     implementation("org.jetbrains.kotlin:kotlin-stdlib:2.1.0")
+    implementation("org.apache.commons:commons-compress:1.27.1")   // unpacks JASPER's Piper voices (.tar.bz2)
 }
 
 // The engine itself is the jasper/ package at the top of this repo. The build workflow copies it into

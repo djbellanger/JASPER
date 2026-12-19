@@ -84,7 +84,8 @@ final class Folder {
     }
 
     /** The notes folder as JASPER's store: names(), read(path), write(name, text). Same contract as the
-     *  engine's FolderStore (jasper/notes.py). Settings files are only read, never created. */
+     *  engine's FolderStore (jasper/notes.py). Settings files are only read, except the shared ones writeSetting
+     *  writes. */
     public static final class Store {
         private final Context c;
 
@@ -114,6 +115,32 @@ final class Folder {
                 return f == null ? "" : readText(c.getContentResolver(), DocumentsContract.buildDocumentUriUsingTree(t, f.id));
             } catch (Exception e) {
                 return "";
+            }
+        }
+
+        /** Writes settings/name (making settings/ if needed): for the few settings every device shares, such as
+         *  JASPER's voice (settings/jasper-voice.json). */
+        public boolean writeSetting(String name, String text) {
+            Uri t = tree(c);
+            if (t == null || name == null || name.contains("/")) return false;
+            try {
+                Uri root = DocumentsContract.buildDocumentUriUsingTree(t, DocumentsContract.getTreeDocumentId(t));
+                Child d = find(c, t, DocumentsContract.getTreeDocumentId(t), "settings", true);
+                Uri dir = d != null ? DocumentsContract.buildDocumentUriUsingTree(t, d.id)
+                        : DocumentsContract.createDocument(c.getContentResolver(), root, Document.MIME_TYPE_DIR, "settings");
+                if (dir == null) return false;
+                String dirId = DocumentsContract.getDocumentId(dir);
+                Child f = find(c, t, dirId, name, false);
+                Uri doc = f != null ? DocumentsContract.buildDocumentUriUsingTree(t, f.id)
+                        : DocumentsContract.createDocument(c.getContentResolver(), dir, "application/octet-stream", name);
+                if (doc == null) return false;
+                try (OutputStream out = c.getContentResolver().openOutputStream(doc, "wt")) {
+                    if (out == null) return false;
+                    out.write(text.getBytes(StandardCharsets.UTF_8));
+                }
+                return true;
+            } catch (Exception e) {
+                return false;
             }
         }
 

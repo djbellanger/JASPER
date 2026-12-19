@@ -172,6 +172,49 @@ class StreamTest(unittest.TestCase):
         self.assertEqual(lines.count("played 12800"), 2)   # every sentence reached the speaker
 
 
+class SharedVoiceTest(unittest.TestCase):
+    """The voice pick syncs through FieldNotes/settings/jasper-voice.json; talking out loud stays per device."""
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.shared = os.path.join(self.tmp, "FieldNotes", "settings", "jasper-voice.json")
+        self.eng = Engine(notes_dir=os.path.join(self.tmp, "notes"), log_path=os.path.join(self.tmp, "log"))
+
+    def make(self, name, speak=False):
+        return Speaker(data_dir=os.path.join(self.tmp, "data"), settings=os.path.join(self.tmp, name + ".json"),
+                       run=lambda c, t: 0, fetch=lambda u, p: open(p, "w").close(), shared=self.shared,
+                       speak_default=speak)
+
+    def test_a_pick_on_one_device_is_followed_by_the_others(self):
+        kitchen, desk = self.make("kitchen", speak=True), self.make("desk")
+        kitchen.handle(self.eng.handle_text("switch to voice 9"))
+        with open(self.shared) as f:
+            self.assertEqual(json.load(f)["voice"], 9)
+        reply = desk.handle(self.eng.handle_text("what voice is this"))
+        self.assertEqual(desk.voice, 9)
+        self.assertIn("voice 9", reply)
+        self.assertFalse(desk.speak)                        # talking out loud is still the desk's own choice
+        self.assertEqual(self.make("garage").voice, 9)      # a device starting up follows it too
+
+    def test_a_pick_written_elsewhere_is_followed(self):
+        sp = self.make("pi")
+        os.makedirs(os.path.dirname(self.shared))
+        with open(self.shared, "w") as f:
+            json.dump({"voice": 4, "name": "amy"}, f)        # e.g. the phone picked voice 4
+        sp.say("hello")
+        self.assertEqual(sp.voice, 4)
+        with open(os.path.join(self.tmp, "pi.json")) as f:
+            self.assertEqual(json.load(f)["voice"], 4)      # remembered here too, for when the file's away
+
+    def test_a_bad_shared_file_is_ignored(self):
+        os.makedirs(os.path.dirname(self.shared))
+        for text in ("not json", '{"voice": 42}', "[]"):
+            with open(self.shared, "w") as f:
+                f.write(text)
+            sp = self.make("pi")
+            sp.say("hi")
+            self.assertEqual(sp.voice, 1)
+
+
 class AllVoicesTest(unittest.TestCase):
     def test_other_voices_download_in_the_background(self):
         tmp = tempfile.mkdtemp()

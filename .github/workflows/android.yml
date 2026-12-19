@@ -39,9 +39,9 @@ jobs:
       - name: Speech library for Hey Jasper (sherpa-onnx release AAR, checked before use)
         run: |
           mkdir -p app/libs
-          curl -sSfL -o app/libs/sherpa-onnx-2.0.4.aar \
-            https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar
-          echo "1a0408dd0b315e20c2f7a340476c56e5581e923f44e0dc38e9f7750640905efc  app/libs/sherpa-onnx-2.0.4.aar" | sha256sum -c -
+          curl -sSfL -o app/libs/sherpa-onnx-1.13.8.aar \
+            https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-1.13.8.aar
+          echo "633c24321e06b1fe79feafa03ea16cbc0f8a286641e2da3559bac91bdb13bd96  app/libs/sherpa-onnx-1.13.8.aar" | sha256sum -c -
 
       - name: Signing key (from GitHub secrets, never stored in the repo)
         env:
