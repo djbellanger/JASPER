@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 
 from . import everyday, words
 from .everyday import MathError
+from .hub import AppError, AppMissing
 from .notes import DAYS, Notes
 
 
@@ -186,7 +187,8 @@ def _alarm_time(subject: str, now: datetime.datetime):
 class Engine:
     def __init__(self, notes_dir="~/FieldNotes", log_path: str = None, now=None, rng=None,
                  settings_path: str = None, online=None, device_location=None, device: str = None):
-        """notes_dir: the notes folder, or a store object (see notes.FolderStore) for hosts without a plain folder.
+        """notes_dir: the notes folder, a store object (see notes.FolderStore) for hosts without a plain folder,
+        or an object with the Notes methods (hub.HubNotes on a hub, where connected apps own the notes).
         now: a function returning the current datetime (tests pass a fixed one). rng: a random.Random.
         settings_path: this device's own settings (weather location, units, offline). online: the internet
         side (jasper.online.Online; tests pass a fake). device_location: (lat, lon) when the device knows
@@ -194,7 +196,7 @@ class Engine:
         other name for a host without the phone commands ("pi"); left out, it's "phone" on Android, else "pi".
         Help lists only what this device can do."""
         self.device = device or ("phone" if "ANDROID_DATA" in os.environ else "pi")
-        self.notes = Notes(notes_dir)
+        self.notes = notes_dir if hasattr(notes_dir, "open_loops") else Notes(notes_dir)
         self.log_path = os.path.expanduser(log_path or "~/.local/share/jasper/log.jsonl")
         self.now = now or datetime.datetime.now
         self.rng = rng or random.Random()
@@ -223,10 +225,19 @@ class Engine:
                     r = Result("unknown", "I don't know that one. To save it as a note, start with \"note\".",
                                {}, ok=False)
             else:
-                r = getattr(self, action)(subject)
+                r = self._run(action, subject)
             r.heard = heard
         self._log(r, confidence)
         return r
+
+    def _run(self, action: str, subject: str) -> Result:
+        """Runs one command. On a hub, a connected app may be missing or may refuse: that becomes the reply."""
+        try:
+            return getattr(self, action)(subject)
+        except AppMissing as e:
+            return Result(action, str(e), {"missing": e.ability, "app": e.name}, ok=False)
+        except AppError as e:
+            return Result(action, str(e), {"failed": e.ability, "app": e.name, "error": e.error}, ok=False)
 
     def state(self) -> dict:
         """What JASPER knows right now (schedule and open loops), for screens. Not logged."""

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import queue
 import socket
 import threading
 import uuid
@@ -14,6 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import __version__
 from .engine import COMMANDS, Engine
+from .hub import AppError, AppMissing, Events, HubNotes, Registry, Router
 
 PORT = 5277          # J-A-S-P on a phone keypad
 API = 1
@@ -48,19 +50,38 @@ def _save(path, data):
         pass
 
 
-class Node:
-    """The node's logic, separate from HTTP so it's easy to test and to reuse (e.g. inside the phone app)."""
+def hub_engine(registry: Registry, **engine_args) -> Engine:
+    """An engine whose notes, loops, schedule and tasks are asked of connected apps (docs/HUB.md)."""
+    return Engine(HubNotes(Router(registry)), **engine_args)
 
-    def __init__(self, engine: Engine, identity: dict, role: str = "node"):
+
+class Node:
+    """The node's logic, separate from HTTP so it's easy to test and to reuse (e.g. inside the phone app).
+
+    With a registry it's a hub: apps connect and do the work they own (docs/HUB.md). The engine should then
+    be made with hub_engine(registry), so it asks them instead of touching the notes folder."""
+
+    def __init__(self, engine: Engine, identity: dict, role: str = "node", registry: Registry = None):
         self.engine = engine
         self.identity = identity
-        self.role = role
+        self.role = "hub" if registry is not None else role
+        self.registry = registry
+        self.router = getattr(engine.notes, "router", None)
+        self.events = Events()
+        self.mic_holders = set()        # apps that asked the hub to let go of the mic
         self._lock = threading.Lock()   # one request at a time touches the notes
 
+    @property
+    def hub(self) -> bool:
+        return self.registry is not None
+
     def info(self) -> dict:
-        return {"name": "jasper", "version": __version__, "api": API,
-                "node": {"id": self.identity["id"], "name": self.identity["name"], "role": self.role},
-                "skills": [a for a, _ in COMMANDS]}
+        out = {"name": "jasper", "version": __version__, "api": API,
+               "node": {"id": self.identity["id"], "name": self.identity["name"], "role": self.role},
+               "skills": [a for a, _ in COMMANDS]}
+        if self.hub:
+            out["abilities"] = self.registry.abilities()
+        return out
 
     def handle(self, body: dict) -> tuple:
         """(status, answer) for a /v1/handle request body."""
@@ -69,14 +90,73 @@ class Node:
             return 400, {"error": "text is missing"}
         conf = body.get("confidence")
         conf = conf if isinstance(conf, (int, float)) else None
+        frm = str(body.get("app") or "")[:40]
+        device = body.get("device") if body.get("device") in ("phone", "pi") else None
         with self._lock:
-            r = self.engine.handle_text(text, conf)
-        return 200, {"action": r.action, "reply": r.reply, "ok": r.ok, "data": r.data, "heard": r.heard,
-                     "node": self.identity["id"]}
+            if self.router is not None:
+                self.router.used = []
+            was = self.engine.device
+            self.engine.device = device or was
+            try:
+                r = self.engine.handle_text(text, conf)
+            finally:
+                self.engine.device = was
+            by = list(self.router.used) if self.router is not None else []
+        ans = {"action": r.action, "reply": r.reply, "ok": r.ok, "data": r.data, "heard": r.heard,
+               "node": self.identity["id"], "by": by[0] if by else "jasper"}
+        self.events.publish("answer", {"from": frm, "device": device or "", **ans})
+        return 200, ans
 
     def state(self) -> tuple:
         with self._lock:
-            return 200, self.engine.state()
+            try:
+                return 200, self.engine.state()
+            except (AppMissing, AppError) as e:
+                return 200, {"now": f"{self.engine.now():%Y-%m-%d %H:%M}", "today": None, "loops": None,
+                             "missing": str(e)}
+
+    # ----- hub only
+    def connect(self, body) -> tuple:
+        if not self.hub:
+            return 404, {"error": "this node isn't a hub"}
+        status, ans = self.registry.connect(body)
+        if status == 200:
+            self.events.publish("apps", {"connected": ans["app"], "abilities": ans["abilities"]})
+        return status, ans
+
+    def disconnect(self, body) -> tuple:
+        if not self.hub:
+            return 404, {"error": "this node isn't a hub"}
+        app = body.get("app") if isinstance(body, dict) else None
+        if not isinstance(app, str) or not self.registry.disconnect(app):
+            return 404, {"error": "no such app"}
+        self.mic_holders.discard(app)
+        self.events.publish("apps", {"disconnected": app})
+        return 200, {"ok": True}
+
+    def apps(self) -> tuple:
+        if not self.hub:
+            return 404, {"error": "this node isn't a hub"}
+        out = []
+        for e in self.registry.listing():
+            e["answers"] = self.router.answers(e) if self.router is not None else False
+            out.append(e)
+        return 200, {"apps": out}
+
+    @property
+    def mic_held(self) -> bool:
+        return bool(self.mic_holders)
+
+    def mic(self, body) -> tuple:
+        """An app asks the hub to let go of the mic (hold) or to take it back."""
+        if not isinstance(body, dict) or not isinstance(body.get("hold"), bool):
+            return 400, {"error": "hold must be true or false"}
+        who = str(body.get("app") or "someone")[:40]
+        before = self.mic_held
+        (self.mic_holders.add if body["hold"] else self.mic_holders.discard)(who)
+        if self.mic_held != before:
+            self.events.publish("mic", {"held": self.mic_held, "by": who})
+        return 200, {"held": self.mic_held}
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -100,12 +180,47 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(200, self.node.info())
         elif path == "/v1/state":
             self._send(*self.node.state())
+        elif path == "/v1/apps":
+            self._send(*self.node.apps())
+        elif path == "/v1/events":
+            self._stream()
         else:
             self._send(404, {"error": "no such endpoint"})
 
+    def _stream(self):
+        """Server-sent events: one "event:" and "data:" pair per thing that happened, until the app hangs up."""
+        events = self.node.events
+        q = events.subscribe()
+        try:
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            self.wfile.write(b": hello\n\n")
+            self.wfile.flush()
+            while not events.closed:
+                try:
+                    ev = q.get(timeout=15)
+                except queue.Empty:
+                    self.wfile.write(b": still here\n\n")     # keeps the line open and spots apps that left
+                    self.wfile.flush()
+                    continue
+                if ev is None:
+                    break
+                line = json.dumps(ev, default=str)
+                self.wfile.write(f"event: {ev['kind']}\ndata: {line}\n\n".encode("utf-8"))
+                self.wfile.flush()
+        except OSError:
+            pass
+        finally:
+            events.unsubscribe(q)
+            self.close_connection = True
+
+    _POSTS = {"/v1/handle": "handle", "/v1/connect": "connect", "/v1/disconnect": "disconnect", "/v1/mic": "mic"}
+
     def do_POST(self):
         path = self.path.split("?", 1)[0].rstrip("/")
-        if path != "/v1/handle":
+        if path not in self._POSTS:
             self._send(404, {"error": "no such endpoint"})
             return
         try:
@@ -120,7 +235,7 @@ class _Handler(BaseHTTPRequestHandler):
         except (ValueError, UnicodeDecodeError):
             self._send(400, {"error": "body isn't JSON"})
             return
-        self._send(*self.node.handle(body))
+        self._send(*getattr(self.node, self._POSTS[path])(body))
 
 
 def make_server(node: Node, host: str = "127.0.0.1", port: int = PORT) -> ThreadingHTTPServer:
@@ -138,16 +253,24 @@ def _code_stamp() -> float:
 
 
 def serve(notes: str = "~/FieldNotes", port: int = PORT, config_dir: str = "~/.config/jasper", name: str = None,
-          reload: bool = True):
+          reload: bool = True, hub: bool = False):
     """Runs a node until stopped. With reload, it restarts itself when its code changes (after a git pull),
-    so updating JASPER never needs the apps or the service touched."""
+    so updating JASPER never needs the apps or the service touched. With hub, connected apps own the notes
+    and the notes folder isn't touched (docs/HUB.md)."""
     import sys
     import time
-    node = Node(Engine(notes), load_identity(config_dir, name))
+    ident = load_identity(config_dir, name)
+    if hub:
+        registry = Registry(os.path.join(os.path.expanduser(config_dir), "apps.json"))
+        node = Node(hub_engine(registry), ident, registry=registry)
+        where = f"hub, {len(registry.listing())} app(s) known"
+    else:
+        node = Node(Engine(notes), ident)
+        where = f"notes: {notes}"
     srv = make_server(node, "127.0.0.1", port)
     t = threading.Thread(target=srv.serve_forever, daemon=True)
     t.start()
-    print(f"JASPER {__version__} node '{node.identity['name']}' on http://127.0.0.1:{port}  (notes: {notes})",
+    print(f"JASPER {__version__} node '{node.identity['name']}' on http://127.0.0.1:{port}  ({where})",
           flush=True)
     stamp = _code_stamp()
     try:
@@ -155,8 +278,10 @@ def serve(notes: str = "~/FieldNotes", port: int = PORT, config_dir: str = "~/.c
             time.sleep(5)
             if reload and _code_stamp() != stamp:
                 print("JASPER code changed, restarting", flush=True)
+                node.events.close()
                 srv.shutdown()
                 srv.server_close()
                 os.execv(sys.executable, [sys.executable, "-m", "jasper"] + sys.argv[1:])
     except KeyboardInterrupt:
+        node.events.close()
         srv.shutdown()

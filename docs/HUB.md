@@ -1,4 +1,4 @@
-# JASPER as the hub (spec, Proposed Dec 16)
+# JASPER as the hub (spec, approved Dec 19; stage 1 built in engine v0.10.0)
 
 Goal (Dennis): JASPER is the control hub. Each app does its own job and keeps its own data. When an app or
 device connects to JASPER, JASPER can use what it can do, and the app can ask JASPER things. Saving a note by
@@ -53,15 +53,17 @@ actually do.
  "abilities": ["notes.create", "problems.create", "loops.list", "loops.close", "schedule.today", "schedule.next"]}
 ```
 
-First ability names (more get added the same way):
+First ability names (more get added the same way). JASPER keeps the language side, so the app only gets
+plain jobs: JASPER works out which loop you meant and what's next, the app only lists and changes its notes.
 
-| Ability | Details sent | Owner |
-|---|---|---|
-| `notes.create` | `text` | Field Station |
-| `problems.create` | `text`, `where?` | Field Station |
-| `loops.list` | | Field Station |
-| `loops.close` | `match` | Field Station |
-| `schedule.today`, `schedule.next` | | Field Station |
+| Ability | Details sent | App answers | Owner |
+|---|---|---|---|
+| `notes.create` | `text`, `time` | `file` | Field Station |
+| `problems.create` | `text`, `time` | `file` | Field Station |
+| `loops.list` | | `loops`: `file`, `title`, `where`, `date` | Field Station |
+| `loops.close` | `file`, `time` | `file` | Field Station |
+| `schedule.today` | `day` (`Mon`..`Sun`) | `blocks`: `minutes`, `time`, `what` | Field Station |
+| `tasks.list` | | `tasks` (for SPIN) | Field Station |
 | `phone.alarm`, `phone.timer`, `phone.call`, `phone.text`, `phone.light`, `phone.music`, `phone.open`, `phone.search` | as today | the phone that asked |
 
 ## One request, start to finish
@@ -89,7 +91,8 @@ The node API stays, with these additions:
 | Endpoint | What it's for |
 |---|---|
 | `POST /v1/handle` | As now: something was said or typed. Answer includes what happened and which app did it |
-| `POST /v1/connect` | An app joins: sends its abilities and where to reach it. Local apps on the Pi need no code; a phone needs a pairing code once |
+| `POST /v1/connect` | An app joins: sends its abilities and where to reach it. Local apps on the Pi need no code; a phone needs a pairing code once (stage 3). The newest app to offer an ability gets it |
+| `POST /v1/disconnect` | `{"app": "..."}`: an app leaves |
 | `GET /v1/apps` | Who is connected, what each can do, whether each answers |
 | `GET /v1/events` | Live stream (server-sent events) for screens: wake, heard, answer, status, reminders |
 | `POST /v1/mic` | `{"hold": true}` / `{"hold": false}`: an app asks the hub to let go of the mic (Field Station's VOICE NOTE) |
@@ -130,6 +133,20 @@ Each connected app serves one endpoint for the hub: `POST <url>/do` with `{abili
 - The Pi setup command, the written guide (`docs/SETUP.md`) and Dennis's test from scratch carry over from
   the pairing spec in NODE.md unchanged, apart from the words "pair" becoming "connect".
 
+## How stage 1 is built
+
+- `python3 -m jasper serve --hub` runs JASPER as the hub. It never opens the notes folder; it remembers
+  connected apps in `~/.config/jasper/apps.json`. Without `--hub`, JASPER works exactly as before, so
+  Field Station and the phone app keep working untouched until their own stages.
+- `jasper/app.py` is the app side, for any Python app (or to copy): give it the abilities, it serves
+  `/jasper/v1/do` and `/jasper/v1/abilities` on port 5278 and keeps itself connected, so the hub and the
+  app can start in any order. `notes_abilities(folder)` is Field Station's abilities over a FieldNotes
+  folder, written with JASPER's own note code, so stage 2 can use it as is.
+- `python3 -m jasper notes-app` runs those abilities on their own: the stand-in for Field Station.
+- Tests ask the same phrases with and without the hub and check the answers and files are the same.
+- Answers say who did the work (`"by": "field-station"` or `"jasper"`), and the hub publishes each answer,
+  mic change and app change on `/v1/events`.
+
 ## Build order
 
 Each stage works on its own and ships before the next starts.
@@ -145,10 +162,8 @@ Each stage works on its own and ships before the next starts.
 5. **Setup guide and the test:** `pi/setup.sh`, `docs/SETUP.md`, then Dennis disconnects and follows it
    from scratch.
 
-## Open questions
+## Decided (Dec 19)
 
-1. Pi as the hub, with the phone keeping a backup brain for away from home? (Recommended.)
-2. When Field Station is off, say so (recommended), or hold notes for up to a day and hand them over when
-   it's back?
-3. Should the phone's JASPER app ever be a hub for other devices (for example a computer, later), or only
-   a surface and backup?
+1. The Pi is the hub; the phone keeps a backup brain for away from home.
+2. When Field Station is off, JASPER says so and saves nothing.
+3. The phone stays a surface and backup for now, not a hub for other devices.

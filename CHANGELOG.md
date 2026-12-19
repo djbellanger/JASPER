@@ -34,6 +34,18 @@ full release; without one, app builds are test pre-releases.
 - Portal border: whenever the assistant panel opens (Hey Jasper or long-press power), a glowing cyan border with a spinning amber streak runs around the whole screen. It glows brighter as you talk, spins faster while JASPER thinks, pulses while it speaks, then fades out. It runs along the very edge of the screen, behind the clock and camera, with a small ring around the front camera
 - Easter egg: "introduce yourself" (or "who are you") plays a full-screen animated introduction of J.A.S.P.E.R. over whatever app is open, or over the chat. Tap to close
 
+## Engine v0.10.0 (2026-12-19)
+
+### Added
+- JASPER can run as the hub: `python3 -m jasper serve --hub`. Apps connect and do the work they own; JASPER
+  asks them instead of writing notes itself. Notes, problems, loops, the schedule and SPIN go to whichever
+  app connected for them.
+- If no app is connected for it, JASPER says so ("Field Station isn't running, so I can't save notes right
+  now.") and saves nothing.
+- New hub endpoints: connect, disconnect, apps, a live event stream, and asking JASPER to let go of the mic.
+- `python3 -m jasper notes-app` offers a notes folder to the hub, for trying it without Field Station.
+- Help on the hub follows the device that asked.
+
 ## Engine v0.9.0 (2026-12-19)
 
 ### Changed

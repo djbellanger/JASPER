@@ -62,3 +62,28 @@ class Client:
     def state(self):
         """Today's schedule (now/next) and the open loops, or None."""
         return self._call("GET", "/v1/state")
+
+    # ----- the hub (docs/HUB.md)
+    def apps(self):
+        """The apps connected to the hub and whether each answers, or None."""
+        return self._call("GET", "/v1/apps")
+
+    def mic(self, hold: bool):
+        """Asks the hub to let go of the mic (hold=True), or to take it back. {"held": bool} or None."""
+        return self._call("POST", "/v1/mic", {"hold": hold, "app": self.app or ""})
+
+    def events(self, timeout: float = 60.0):
+        """Yields the hub's events ({kind, t, data}) as they happen. Ends when the hub goes away, or when
+        nothing at all (not even the hub's keep-alive) arrives within timeout seconds."""
+        req = urllib.request.Request(self.url + "/v1/events", headers={"Accept": "text/event-stream"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                for raw in r:
+                    line = raw.decode("utf-8", "replace").rstrip("\r\n")
+                    if line.startswith("data: "):
+                        try:
+                            yield json.loads(line[6:])
+                        except ValueError:
+                            continue
+        except (urllib.error.URLError, OSError, ValueError):
+            return
