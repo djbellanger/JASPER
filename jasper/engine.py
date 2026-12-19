@@ -96,6 +96,10 @@ COMMANDS = [
     ("help", ["help", "what can you do", "what can i say", "commands"]),
 ]
 
+# Commands only a phone can do. Other hosts (the Pi, a computer) answer them with "That only works on the
+# phone", and their help leaves them out.
+PHONE_ACTIONS = {"set_alarm", "call", "open_app", "flashlight", "music", "web_search"}
+
 VOICE_COUNT = 10
 _VOICE_WORDS = {"one": 1, "won": 1, "two": 2, "to": 2, "too": 2, "three": 3, "four": 4, "for": 4, "five": 5,
                 "six": 6, "seven": 7, "eight": 8, "ate": 8, "nine": 9, "ten": 10, "first": 1, "second": 2,
@@ -181,12 +185,15 @@ def _alarm_time(subject: str, now: datetime.datetime):
 
 class Engine:
     def __init__(self, notes_dir="~/FieldNotes", log_path: str = None, now=None, rng=None,
-                 settings_path: str = None, online=None, device_location=None):
+                 settings_path: str = None, online=None, device_location=None, device: str = None):
         """notes_dir: the notes folder, or a store object (see notes.FolderStore) for hosts without a plain folder.
         now: a function returning the current datetime (tests pass a fixed one). rng: a random.Random.
         settings_path: this device's own settings (weather location, units, offline). online: the internet
         side (jasper.online.Online; tests pass a fake). device_location: (lat, lon) when the device knows
-        where it is, like the phone, used for the weather until a location is set."""
+        where it is, like the phone, used for the weather until a location is set. device: "phone", or any
+        other name for a host without the phone commands ("pi"); left out, it's "phone" on Android, else "pi".
+        Help lists only what this device can do."""
+        self.device = device or ("phone" if "ANDROID_DATA" in os.environ else "pi")
         self.notes = Notes(notes_dir)
         self.log_path = os.path.expanduser(log_path or "~/.local/share/jasper/log.jsonl")
         self.now = now or datetime.datetime.now
@@ -586,13 +593,21 @@ class Engine:
             return Result("set_option", "I couldn't save that.", {}, ok=False)
         return Result("set_option", reply, ch)
 
+    def can(self, action: str) -> bool:
+        """True when this device can do the command (phone commands only on the phone)."""
+        return self.device == "phone" or action not in PHONE_ACTIONS
+
     def help(self, subject="") -> Result:
-        return Result("help", "Try: what's next, read my loops, new problem, quick note, close loop, spin, "
-                              "or start timer. On the phone: set an alarm, call, open an app, flashlight, "
-                              "and play, pause or skip music. Ask the time, the date, the weather, math, conversions, "
-                              "days until a date, or who or what something is. Say use voice 3 to change my voice. "
-                              "To save a note, start with note.",
-                      {"commands": [a for a, _ in COMMANDS]})
+        """Only the commands this device can do."""
+        parts = ["Try: what's next, read my loops, new problem, quick note, close loop, spin, or start timer."]
+        if self.device == "phone":
+            parts.append("Set an alarm, call, open an app, flashlight, and play, pause or skip music.")
+        online = "the weather, or who or what something is" + (", or search for something"
+                                                               if self.can("web_search") else "")
+        parts.append(f"Ask the time, the date, math, conversions, days until a date, {online}.")
+        parts.append("Say use voice 3 to change my voice. To save a note, start with note.")
+        return Result("help", " ".join(parts), {"commands": [a for a, _ in COMMANDS if self.can(a)],
+                                                "device": self.device})
 
     # ----- helpers
     def _close(self, loop) -> Result:

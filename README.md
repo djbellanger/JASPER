@@ -27,7 +27,7 @@ Leave out the words to type several commands. It reads and writes the Field Stat
 | close loop *car* | Fills in Fix done on the open loop that matches |
 | spin | Picks one small thing from your micro tasks and open loops |
 | start timer *25 minutes* | Tells the host to start a timer (10 minutes if no number) |
-| help | Lists the commands |
+| help | Lists the commands this device can do (the phone's alarm, call, music and so on only on the phone) |
 
 Anything else is saved as a quick note, so nothing you say is lost. Every command is logged on the device in `~/.local/share/jasper/log.jsonl`.
 
