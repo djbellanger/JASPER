@@ -275,14 +275,25 @@ function ask(text) {
   J.ask(text);
 }
 
-window.onAnswer = (json, note) => {
+// A spoken answer shows as JASPER's voice starts (onSpeakStart), so the words and the voice arrive together;
+// never more than 3 s late
+let held = null, heldTimer = 0;
+function showAnswer(h) {
   busy = false;
+  add(h.m); render();
+  if (h.intro) showIntro();
+}
+function showHeld() { clearTimeout(heldTimer); const h = held; held = null; if (h) showAnswer(h) }
+window.onSpeakStart = showHeld;
+window.onAnswer = (json, note) => {
   let r;
   try { r = JSON.parse(json) } catch (e) { r = {reply: "Something went wrong.", ok: false} }
-  add({who: "j", text: r.reply || "...", ok: r.ok, note: note || ""});
-  if (J.speakOn() && r.reply && !r.quiet) J.say(r.reply);
-  render();
-  if (r.data && r.data.show === "intro") showIntro();
+  const h = {m: {who: "j", text: r.reply || "...", ok: r.ok, note: note || ""}, intro: !!(r.data && r.data.show === "intro")};
+  if (J.speakOn() && r.reply && !r.quiet) {
+    showHeld();
+    held = h; heldTimer = setTimeout(showHeld, 3000);
+    J.say(r.reply);
+  } else showAnswer(h);
 };
 // "introduce yourself": the intro plays over everything, and tells us when it's done
 function showIntro() {

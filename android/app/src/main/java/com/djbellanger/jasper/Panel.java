@@ -82,16 +82,24 @@ public class Panel extends VoiceInteractionSession {
             }
         }));
         Voices.listen(tts, new UtteranceProgressListener() {
-            @Override public void onStart(String id) { Wake.talking(); main.post(() -> { busy(true); glow(Portal.SPEAKING); }); }
+            @Override public void onStart(String id) {
+                Wake.talking();
+                main.post(() -> { showHeld(); busy(true); glow(Portal.SPEAKING); });
+            }
             @Override public void onDone(String id) {
                 Wake.doneTalking();
                 main.post(() -> {
+                    showHeld();
                     busy(false);
                     glow(Portal.OFF);
                     if (intro == null) main.postDelayed(autoClose, 2500);   // the intro closes itself
                 });
             }
-            @Override public void onError(String id) { Wake.doneTalking(); main.post(() -> busy(false)); main.postDelayed(autoClose, CLOSE_AFTER_MS); }
+            @Override public void onError(String id) {
+                Wake.doneTalking();
+                main.post(() -> { showHeld(); busy(false); });
+                main.postDelayed(autoClose, CLOSE_AFTER_MS);
+            }
             @Override public void onStop(String id, boolean interrupted) { Wake.doneTalking(); }
         });
     }
@@ -261,6 +269,7 @@ public class Panel extends VoiceInteractionSession {
         main.removeCallbacks(autoClose);
         stopListening();
         Voices.stop(tts);
+        dropHeld();
         Wake.doneTalking();
         Wake.held = false;
         hideIntro();
@@ -345,6 +354,7 @@ public class Panel extends VoiceInteractionSession {
     private void listen() {
         main.removeCallbacks(autoClose);
         Voices.stop(tts);
+        dropHeld();
         stopListening();
         busy(false);
         if (getContext().checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -444,6 +454,7 @@ public class Panel extends VoiceInteractionSession {
         }
         ttsPending = null;
         Voices.stop(tts);
+        dropHeld();
         busy(false);
         glow(Portal.OFF);
         main.postDelayed(autoClose, CLOSE_AFTER_MS);
@@ -475,6 +486,28 @@ public class Panel extends VoiceInteractionSession {
         }).start();
     }
 
+    /** A spoken answer's words wait for JASPER's voice, so the two arrive together; never longer than this. */
+    private static final long VOICE_WAIT_MS = 3000;
+    private String held;
+    private final Runnable showHeldLate = this::showHeld;
+
+    private void hold(String say) {
+        held = say;
+        main.removeCallbacks(showHeldLate);
+        main.postDelayed(showHeldLate, VOICE_WAIT_MS);
+    }
+
+    private void showHeld() {
+        main.removeCallbacks(showHeldLate);
+        if (held != null) set(reply, held);
+        held = null;
+    }
+
+    private void dropHeld() {
+        main.removeCallbacks(showHeldLate);
+        held = null;
+    }
+
     private void answer(String json) {
         String say = "Something went wrong.";
         boolean leave = false, quiet = false, showIntro = false;
@@ -492,12 +525,14 @@ public class Panel extends VoiceInteractionSession {
             return;
         }
         status.setText("");
-        set(reply, say);
-        glow(Portal.OFF);
+        boolean talk = !quiet && speakOn(getContext()) && tts != null;
+        if (talk) hold(say);        // shown as the voice starts (the glow stays on thinking till then)
+        else { set(reply, say); glow(Portal.OFF); }
         unmuteBeeps();   // JASPER's own voice uses the music stream   // speaking turns it back on as the voice starts
         if (showIntro) {   // the intro closes the panel itself; speak over it if Speak replies is on
             showIntro();
             if (speakOn(getContext()) && ttsReady) Voices.speak(getContext(), tts, say);
+            else showHeld();
             return;
         }
         if (quiet) {   // music: show it, don't talk over it

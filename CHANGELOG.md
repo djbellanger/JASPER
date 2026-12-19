@@ -7,6 +7,7 @@ full release; without one, app builds are test pre-releases.
 ## Android: unreleased (v0.1.0)
 
 ### Added
+- JASPER's words and voice arrive together on the phone too: in the panel and the chat, a spoken answer shows as the voice starts. The picked voice is loaded ahead, and a long first sentence starts from its first comma, so the voice comes sooner
 - JASPER's voices on the phone are the same ten Piper voices as on the Pi, so voice 9 sounds the same everywhere. Each downloads once when first needed (about 65 MB) and then works offline; the phone's usual voice speaks until it's here. A pick on the phone or any Pi is followed by all of them (synced through the notes folder). Voice 0 is still the phone's usual voice
 - JASPER phone app, separate from Field Station. Type or tap **Talk to JASPER**; answers show as a chat and are spoken out loud (**Speak replies** ON/OFF)
 - Setup on first open: pick the FieldNotes folder, then **Make JASPER your assistant** (asks for the microphone, then opens the setting)
@@ -34,6 +35,11 @@ full release; without one, app builds are test pre-releases.
 - Fixed: the message box's bottom row (Voice on/off and the mic button) was squashed flat since the Hey Jasper build
 - Portal border: whenever the assistant panel opens (Hey Jasper or long-press power), a glowing cyan border with a spinning amber streak runs around the whole screen. It glows brighter as you talk, spins faster while JASPER thinks, pulses while it speaks, then fades out. It runs along the very edge of the screen, behind the clock and camera, with a small ring around the front camera
 - Easter egg: "introduce yourself" (or "who are you") plays a full-screen animated introduction of J.A.S.P.E.R. over whatever app is open, or over the chat. Tap to close
+
+## Engine v0.14.0 (2026-12-19)
+
+### Changed
+- JASPER's words and voice arrive together: when he speaks an answer, it shows on screen as his voice starts (never more than 3 s late). His voice also starts sooner: a long first sentence is spoken from its first comma, and the speaker opens while the sound is being made
 
 ## Engine v0.13.0 (2026-12-19)
 

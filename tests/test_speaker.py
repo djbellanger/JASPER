@@ -171,6 +171,25 @@ class StreamTest(unittest.TestCase):
         self.assertIn("say Now: Work. Next at 5:30: Home, eat.", lines)
         self.assertEqual(lines.count("played 12800"), 2)   # every sentence reached the speaker
 
+    def test_on_start_runs_as_the_sound_starts(self):
+        self.wait_quiet()
+        started = []
+        t0 = time.time()
+        self.sp.say("Saved: Buy tape.", on_start=lambda: started.append(time.time()))
+        self.wait_quiet()
+        self.assertEqual(len(started), 1)
+        self.assertLess(started[0] - t0, 0.4)       # long before the 0.4 s of sound has finished
+
+
+class VoiceStartsTest(unittest.TestCase):
+    def test_a_long_first_sentence_starts_from_its_first_comma(self):
+        from jasper.speaker import _pieces
+        self.assertEqual(_pieces("Your next block is Gym at the gym, at 6, then dinner."),
+                         ["Your next block is Gym at the gym,", "at 6, then dinner."])
+        self.assertEqual(_pieces("Saved: Buy tape."), ["Saved: Buy tape."])
+        self.assertEqual(_pieces("Now: Work, then Home. Next at 5:30: Home, eat."),
+                         ["Now: Work, then Home. Next at 5:30: Home, eat."])     # short first sentence: as is
+
 
 class SharedVoiceTest(unittest.TestCase):
     """The voice pick syncs through FieldNotes/settings/jasper-voice.json; talking out loud stays per device."""

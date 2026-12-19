@@ -154,7 +154,6 @@ final class Piper {
         talk.execute(() -> {
             if (mine != turn) { if (l != null) l.onStop("jasper", false); return; }
             AudioTrack track = null;
-            boolean started = false;
             try {
                 OfflineTts t = load(app, n);
                 int rate = t.sampleRate();
@@ -169,16 +168,18 @@ final class Piper {
                         .setBufferSizeInBytes(Math.max(min, rate))   // a quarter second (4 bytes a sample)
                         .setTransferMode(AudioTrack.MODE_STREAM).build();
                 track.play();
-                if (l != null) l.onStart("jasper");
-                started = true;
                 final AudioTrack tr = track;
                 final long[] frames = {0};
-                t.generateWithCallback(text, 0, 1.0f, samples -> {
-                    if (mine != turn) return 0;                      // stopped: don't make the rest
-                    tr.write(samples, 0, samples.length, AudioTrack.WRITE_BLOCKING);
-                    frames[0] += samples.length;
-                    return mine == turn ? 1 : 0;
-                });
+                for (String piece : pieces(text)) {
+                    if (mine != turn) break;
+                    t.generateWithCallback(piece, 0, 1.0f, samples -> {
+                        if (mine != turn) return 0;                  // stopped: don't make the rest
+                        if (frames[0] == 0 && l != null) l.onStart("jasper");   // the words show as he starts
+                        tr.write(samples, 0, samples.length, AudioTrack.WRITE_BLOCKING);
+                        frames[0] += samples.length;
+                        return mine == turn ? 1 : 0;
+                    });
+                }
                 // let what's already sent finish playing (or stop at once if cut off)
                 while (mine == turn && (tr.getPlaybackHeadPosition() & 0xffffffffL) < frames[0]
                         && tr.getPlayState() == AudioTrack.PLAYSTATE_PLAYING) {
@@ -189,10 +190,7 @@ final class Piper {
                     else l.onStop("jasper", true);
                 }
             } catch (Throwable e) {
-                if (l != null) {
-                    if (!started) l.onStart("jasper");   // the listeners expect a start before an error
-                    l.onError("jasper");
-                }
+                if (l != null) l.onError("jasper");
             } finally {
                 if (track != null) {
                     try { track.pause(); track.flush(); track.release(); } catch (Exception ignored) { }
@@ -203,6 +201,32 @@ final class Piper {
 
     /** Stops talking now. */
     static void stop() { turn++; }
+
+    /** Loads voice n now, if it's here, so the next answer starts without waiting for it. */
+    static void warm(Context c, int n) {
+        Context app = c.getApplicationContext();
+        if (!have(app, n) || (tts != null && ttsFor == n)) return;
+        talk.execute(() -> {
+            try { load(app, n); } catch (Throwable ignored) { }
+        });
+    }
+
+    /** The pieces to make one after another. A whole first sentence is made before any sound comes out, so a
+     *  long one is cut at its first comma (the comma's pause is there either way). Same as jasper/speaker.py. */
+    static String[] pieces(String text) {
+        text = text.trim().replaceAll("\\s+", " ");
+        int end = text.length();
+        for (String mark : new String[]{". ", "? ", "! "}) {
+            int i = text.indexOf(mark);
+            if (i >= 0) end = Math.min(end, i);
+        }
+        int comma = text.indexOf(", ");
+        if (comma > 0 && comma < end && words(text.substring(0, end)) > 6 && words(text.substring(0, comma)) >= 2)
+            return new String[]{text.substring(0, comma + 1), text.substring(comma + 2)};
+        return new String[]{text};
+    }
+
+    private static int words(String s) { return s.trim().isEmpty() ? 0 : s.trim().split(" ").length; }
 
     private static OfflineTts load(Context c, int n) {
         if (tts != null && ttsFor == n) return tts;

@@ -42,6 +42,7 @@ WAKE_TEXT = ("hey jasper", "okay jasper", "ok jasper", "hi jasper")
 COMMAND_MAX = 8.0                        # seconds to listen after a wake
 COMMAND_QUIET = 4.0                      # give up if nothing is said for this long
 COOLDOWN = 3.0
+VOICE_WAIT = 3.0                         # longest the answer's words wait for JASPER's voice to start
 # Sensitivity: keyword spotter {boost score, threshold}. Same values as the phone.
 SENSITIVITY = {"low": (1.0, 0.3), "normal": (1.5, 0.2), "high": (2.5, 0.1)}
 
@@ -310,14 +311,39 @@ class Listener:
             return mic
         self._set_status("Thinking...")
         r = self.engine.handle_text(said)
-        reply = r.reply
-        if self.speaker is not None:
-            try:
-                reply = self.speaker.handle(r)     # voice swaps, and says it when talking is on
-            except Exception:
-                pass
-        self._emit("answer", heard=said, reply=reply, action=r.action, ok=r.ok, data=r.data)
+        self._answer(said, r)
         return mic
+
+    def _answer(self, said, r):
+        """Sends the answer. When JASPER speaks it, the words go out as his voice starts, so they arrive
+        together (never more than VOICE_WAIT seconds late, e.g. while a voice is still downloading)."""
+        st = {"reply": r.reply, "known": False, "due": False, "sent": False}
+        lock = threading.Lock()
+
+        def send(due=True):
+            with lock:
+                st["due"] = st["due"] or due
+                if st["sent"] or not st["due"] or not st["known"]:
+                    return          # not time yet, or the reply isn't known yet (send runs again once it is)
+                st["sent"] = True
+            self._emit("answer", heard=said, reply=st["reply"], action=r.action, ok=r.ok, data=r.data)
+        if self.speaker is None:
+            st["known"] = True
+            send()
+            return
+        timer = threading.Timer(VOICE_WAIT, send)
+        timer.daemon = True
+        timer.start()
+        try:
+            reply = self.speaker.handle(r, on_start=send)   # voice swaps, and says it when talking is on
+        except TypeError:                                    # an older speaker without on_start
+            reply = self.speaker.handle(r)
+            st["due"] = True
+        except Exception:
+            reply, st["due"] = r.reply, True
+        with lock:
+            st["reply"], st["known"] = reply, True
+        send(due=False)
 
 
 def _strip_wake(text: str) -> str:

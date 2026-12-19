@@ -139,10 +139,11 @@ public class MainActivity extends Activity {
                     ttsReady = st == TextToSpeech.SUCCESS;
                     if (ttsReady) Voices.ready(tts);
                     Voices.listen(tts, new UtteranceProgressListener() {   // "Hey Jasper" ignores JASPER
-                        @Override public void onStart(String id) { Wake.talking(); }
-                        @Override public void onDone(String id) { Wake.doneTalking(); }
-                        @Override public void onError(String id) { Wake.doneTalking(); }
-                        @Override public void onStop(String id, boolean interrupted) { Wake.doneTalking(); }
+                        // the chat shows a spoken answer as the voice starts (or right away if it can't)
+                        @Override public void onStart(String id) { Wake.talking(); spoke(); }
+                        @Override public void onDone(String id) { Wake.doneTalking(); spoke(); }
+                        @Override public void onError(String id) { Wake.doneTalking(); spoke(); }
+                        @Override public void onStop(String id, boolean interrupted) { Wake.doneTalking(); spoke(); }
                     });
                     if (ttsReady && ttsWaiting != null) Voices.speak(MainActivity.this, tts, ttsWaiting);
                     ttsWaiting = null;
@@ -153,6 +154,10 @@ public class MainActivity extends Activity {
                 ttsWaiting = text;
             }
         });
+    }
+
+    private void spoke() {
+        js("window.onSpeakStart && onSpeakStart()");
     }
 
     void openAssistantSettings() {

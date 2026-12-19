@@ -1,4 +1,6 @@
 import os
+import threading
+import time
 import unittest
 import wave
 
@@ -129,3 +131,62 @@ class AutoSpeakerTest(unittest.TestCase):
             speaker_mod.Speaker = real
         self.assertIsInstance(lis.speaker, FakeSpeaker)
         self.assertTrue(made[0].get("speak_default"))
+
+
+class VoiceWithTextTest(unittest.TestCase):
+    """The answer's words go out as JASPER's voice starts, so they arrive together."""
+    def make(self, speaker):
+        events = []
+        lis = Listener(FakeEngine(), on_event=lambda k, d: events.append((time.time(), k, d)), speaker=speaker,
+                       mic=lambda: None)
+        return lis, events
+
+    def answer(self, lis):
+        from jasper import Result
+        t0 = time.time()
+        lis._answer("what's next", Result("what_next", "Next: lunch.", {}, heard="what's next"))
+        return t0
+
+    def wait_for(self, events, secs=2):
+        end = time.time() + secs
+        while time.time() < end and not any(k == "answer" for _, k, _ in events):
+            time.sleep(0.01)
+        return [(t, d) for t, k, d in events if k == "answer"]
+
+    def test_words_wait_for_the_voice(self):
+        class Talks:
+            def handle(self, r, on_start=None):
+                threading.Timer(0.3, on_start).start()     # his voice starts 0.3 s later
+                return "Next: lunch, then gym."            # the reply as rewritten by the speaker
+        lis, events = self.make(Talks())
+        t0 = self.answer(lis)
+        got = self.wait_for(events)
+        self.assertEqual(len(got), 1)
+        self.assertGreaterEqual(got[0][0] - t0, 0.28)
+        self.assertEqual(got[0][1]["reply"], "Next: lunch, then gym.")
+
+    def test_quiet_speaker_sends_at_once_with_its_reply(self):
+        class Quiet:
+            def handle(self, r, on_start=None):
+                on_start()                                 # not talking: right away, before handle returns
+                return "This is voice 9."
+        lis, events = self.make(Quiet())
+        t0 = self.answer(lis)
+        got = self.wait_for(events)
+        self.assertLess(got[0][0] - t0, 0.1)
+        self.assertEqual(got[0][1]["reply"], "This is voice 9.")
+
+    def test_never_waits_long_for_a_voice_that_doesnt_start(self):
+        class Stuck:
+            def handle(self, r, on_start=None):
+                return r.reply                             # e.g. the voice is still downloading
+        old, listener.VOICE_WAIT = listener.VOICE_WAIT, 0.2
+        try:
+            lis, events = self.make(Stuck())
+            self.answer(lis)
+            got = self.wait_for(events)
+        finally:
+            listener.VOICE_WAIT = old
+        self.assertEqual(len(got), 1)
+        time.sleep(0.3)
+        self.assertEqual(len([1 for _, k, _ in events if k == "answer"]), 1)   # only once

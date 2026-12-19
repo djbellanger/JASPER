@@ -51,6 +51,23 @@ SETTINGS = os.path.expanduser("~/.config/jasper/voice.json")
 SHARED = os.path.expanduser("~/FieldNotes/settings/jasper-voice.json")   # the voice pick every device follows
 AFTER_TALK = 0.6     # seconds the mic stays ignored after speaking, so JASPER doesn't hear himself
 GAP = 0.6            # silence from Piper that means the answer is finished (sentences inside it come faster)
+FIRST_WORDS = 6      # a first sentence longer than this is spoken from its first comma on, so sound starts sooner
+
+
+def _pieces(text):
+    """The lines to hand Piper. Piper makes a whole line's first sentence before any sound comes out, so a long
+    first sentence is cut at its first comma: "Your next block is Gym, at 6, then dinner." -> "Your next block is
+    Gym," + "at 6, then dinner." The comma's pause is there either way."""
+    text = " ".join(text.split())
+    end = len(text)
+    for mark in (". ", "? ", "! "):
+        i = text.find(mark)
+        if i >= 0:
+            end = min(end, i)
+    comma = text.find(", ", 0, end)
+    if comma > 0 and len(text[:end].split()) > FIRST_WORDS and len(text[:comma].split()) >= 2:
+        return [text[:comma + 1], text[comma + 2:]]
+    return [text]
 
 
 class _Voice:
@@ -76,13 +93,8 @@ class _Voice:
             data = read(4096)
             if not data:
                 return
-            with self._lock:
-                if self.player is None or self.player.poll() is not None:
-                    self.player = subprocess.Popen([self.aplay, "-q", "-r", str(self.rate), "-f", "S16_LE", "-t",
-                                                    "raw", "-c", "1"], stdin=subprocess.PIPE,
-                                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                player = self.player
             try:
+                player = self._open_player()
                 player.stdin.write(data)       # blocks while the speaker catches up, so timing stays real
                 player.stdin.flush()
             except (OSError, ValueError):
@@ -91,16 +103,32 @@ class _Voice:
             self.end = max(now, self.end) + len(data) / (2 * self.rate)
             self.last = now
 
-    def say(self, text, first_wait=30):
-        """Speak one answer; returns when its sound has played. False if Piper gave no sound at all."""
+    def _open_player(self):
+        with self._lock:
+            if self.player is None or self.player.poll() is not None:
+                self.player = subprocess.Popen([self.aplay, "-q", "-r", str(self.rate), "-f", "S16_LE", "-t",
+                                                "raw", "-c", "1"], stdin=subprocess.PIPE,
+                                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return self.player
+
+    def say(self, text, first_wait=30, on_start=None):
+        """Speak one answer; returns when its sound has played. False if Piper gave no sound at all.
+        on_start() runs as the first sound goes to the speaker."""
         start = time.time()
-        self.proc.stdin.write((" ".join(text.split()) + "\n").encode())
+        self.proc.stdin.write("".join(p + "\n" for p in _pieces(text)).encode())
         self.proc.stdin.flush()
+        try:
+            self._open_player()              # the player starts up while Piper makes the first sound
+        except OSError:
+            pass
         got = False
         while True:
-            time.sleep(0.03)
+            time.sleep(0.01)
             now = time.time()
-            got = got or self.last >= start
+            if not got and self.last >= start:
+                got = True
+                if on_start:
+                    on_start()
             if got and now >= self.end and now - self.last > GAP:
                 break
             if not got and (now - start > first_wait or not self.alive()):
@@ -152,7 +180,7 @@ class Speaker:
         self._load()
         threading.Thread(target=self._worker, name="jasper-speaker", daemon=True).start()
         if self.speak and self.stream and self._q.empty():
-            self._q.put((None, self.voice))     # load the voice now, so the first answer is quick too
+            self._q.put((None, self.voice, None))   # load the voice now, so the first answer is quick too
         self._get_all_voices()
 
     # ----- settings
@@ -184,7 +212,7 @@ class Speaker:
             self.voice = n
             self._save()
             if self.speak and self.stream:
-                self._q.put((None, n))          # load it now, so the next answer is quick
+                self._q.put((None, n, None))        # load it now, so the next answer is quick
             return True
         return False
 
@@ -219,8 +247,10 @@ class Speaker:
         return self.talking or now < self._quiet_until or now < end + AFTER_TALK
 
     # ----- answers
-    def handle(self, r) -> str:
-        """Do the voice side of a Result and return the reply to show (and speak, when talking is on)."""
+    def handle(self, r, on_start=None) -> str:
+        """Do the voice side of a Result and return the reply to show (and speak, when talking is on).
+        on_start() runs once, as JASPER's voice starts, or right away when he won't speak: show the reply then,
+        so the words and the voice arrive together."""
         reply = r.reply
         d = r.data or {}
         self._sync()
@@ -242,17 +272,29 @@ class Speaker:
             self.speak = bool(d.get("speak"))
             self._save()
         if self.speak and reply:
-            self.say(reply)
+            self.say(reply, on_start)
+        elif on_start:
+            on_start()
         return reply
 
-    def say(self, text):
+    def say(self, text, on_start=None):
         self._sync()
-        self._q.put((text, self.voice))
+        self._q.put((text, self.voice, on_start))
 
     # ----- speaking, one thing at a time
     def _worker(self):
         while True:
-            text, n = self._q.get()
+            text, n, on_start = self._q.get()
+            started = []
+
+            def start():
+                if not started:
+                    started.append(1)
+                    if on_start:
+                        try:
+                            on_start()
+                        except Exception:
+                            pass
             if text is None:                    # warm up: start Piper if it and the voice are already here
                 try:
                     self._warm(n)
@@ -260,14 +302,15 @@ class Speaker:
                     pass
                 continue
             try:
-                self._speak(text, n)
+                self._speak(text, n, start)
             except Exception as e:      # never take the host down
                 self.on_status(f"Couldn't speak: {e.__class__.__name__}")
             finally:
+                start()                         # no sound at all: show the words anyway
                 self.talking = False
                 self._quiet_until = time.time() + AFTER_TALK
 
-    def _speak(self, text, n):
+    def _speak(self, text, n, start=lambda: None):
         piper, model = self._piper(), self._voice_model(n)
         wav = os.path.join(tempfile.gettempdir(), "jasper-say.wav")
         self.talking = True
@@ -275,14 +318,16 @@ class Speaker:
             self._get_all_voices()
         if piper and model and self.stream:
             v = self._voice_for(piper, model)
-            if v and v.say(text):
+            if v and v.say(text, on_start=start):
                 return
             self._close_voice()                 # it didn't work: the one-file-at-a-time way below
         if piper and model:
             if self._run([piper, "--model", model, "--output_file", wav], text) == 0:
+                start()
                 self._run(["aplay", "-q", wav], None)
                 return
         if shutil.which("espeak-ng"):
+            start()
             self._run(["espeak-ng", "-v", "en-gb" if VOICES[n][1] == "en_GB" else "en-us", text], None)
 
     def _voice_for(self, piper, model):

@@ -274,7 +274,10 @@ GitHub release, for the Pi's chip) and each voice (from the Piper voice library,
 about 600 MB) download the
 first time they're needed, then work offline; once the first voice is there, the rest download in the
 background, so switching voices is instant later. Piper stays running with the current voice loaded and streams
-its sound to `aplay` as each sentence is ready, so speech starts about when the answer shows on screen. No internet or no Piper: espeak-ng if it's installed, else
+its sound to `aplay` as each sentence is ready (a long first sentence is spoken from its first comma, so sound
+starts sooner). The answer's words and the voice arrive together: when JASPER speaks, the answer is sent to the
+screen as his first sound plays (at most 3 s late, e.g. while a voice downloads). The phone does the same in
+the panel and the chat. No internet or no Piper: espeak-ng if it's installed, else
 silent. Choice saved in `~/.config/jasper/voice.json`, and followed from the shared file above.
 
 | # | Voice | Sounds like |

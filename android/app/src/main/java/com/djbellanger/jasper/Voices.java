@@ -61,6 +61,7 @@ final class Voices {
     /** Follows the shared pick in the notes folder, in the background (at most every few seconds). Call when
      *  JASPER is about to be used, so a voice picked on the Pi is ready by the time he answers. */
     static void sync(Context c) {
+        Piper.warm(c, current(c));
         long now = System.currentTimeMillis();
         if (now - lastSync < 3000) return;
         lastSync = now;
@@ -75,7 +76,10 @@ final class Voices {
                 if (n >= 1 && n <= MAX && n != current(app)) {
                     prefs(app).edit().putInt("voice_num", n).apply();
                 }
-                if (n >= 1 && n <= MAX && current(app) == n) Piper.fetch(app, n);
+                if (n >= 1 && n <= MAX && current(app) == n) {
+                    Piper.fetch(app, n);
+                    Piper.warm(app, n);
+                }
             } catch (Exception ignored) {
                 // no notes folder, or a broken file: keep this phone's pick
             }
@@ -120,6 +124,7 @@ final class Voices {
         prefs(c).edit().putInt("voice_num", n).putBoolean("speak", true).apply();
         if (n == 0) return "This is the phone's usual voice.";
         share(c, n);
+        Piper.warm(c, n);
         if (Piper.have(c, n)) return "This is voice " + n + ", " + Piper.describe(n) + ".";
         Piper.fetch(c, n);
         return "Getting voice " + n + ", " + Piper.describe(n)
