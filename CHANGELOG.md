@@ -34,6 +34,12 @@ full release; without one, app builds are test pre-releases.
 - Portal border: whenever the assistant panel opens (Hey Jasper or long-press power), a glowing cyan border with a spinning amber streak runs around the whole screen. It glows brighter as you talk, spins faster while JASPER thinks, pulses while it speaks, then fades out. It runs along the very edge of the screen, behind the clock and camera, with a small ring around the front camera
 - Easter egg: "introduce yourself" (or "who are you") plays a full-screen animated introduction of J.A.S.P.E.R. over whatever app is open, or over the chat. Tap to close
 
+## Engine v0.9.0 (2026-12-19)
+
+### Changed
+- "Help" lists only what the device you ask can do. On the Pi it leaves out the phone commands (alarm, call, open an app, flashlight, music, search); on the phone it lists everything. Its `data` has the same `commands` list, plus `device`
+- Engine takes `device`: `"phone"`, or another name such as `"pi"` for a host without the phone commands. Left out, it's `"phone"` on Android and `"pi"` everywhere else. The phone app passes `"phone"`
+
 ## Engine v0.8.0 (2026-12-15)
 
 ### Added

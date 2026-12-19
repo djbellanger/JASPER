@@ -306,3 +306,47 @@ class StoreTest(unittest.TestCase):
             self.assertFalse(r.ok, t)
             self.assertIn("couldn't save", r.reply)
         self.assertFalse(eng.handle_text("close loop car").ok)
+
+
+class HelpTest(unittest.TestCase):
+    """Help lists only what the device it runs on can do."""
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        setup_notes(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def engine(self, device):
+        return Engine(self.tmp.name, log_path=os.path.join(self.tmp.name, "log.jsonl"), now=lambda: MON_0755,
+                      device=device)
+
+    def test_pi_help_has_no_phone_commands(self):
+        r = self.engine("pi").handle_text("help")
+        for phone in ("alarm", "call", "open an app", "flashlight", "music", "search for"):
+            self.assertNotIn(phone, r.reply)
+        self.assertIn("what's next", r.reply)
+        self.assertIn("start timer", r.reply)
+        self.assertIn("weather", r.reply)
+        self.assertNotIn("set_alarm", r.data["commands"])
+        self.assertNotIn("web_search", r.data["commands"])
+        self.assertIn("read_loops", r.data["commands"])
+        self.assertEqual(r.data["device"], "pi")
+
+    def test_phone_help_has_everything(self):
+        r = self.engine("phone").handle_text("what can you do")
+        for phone in ("alarm", "call", "flashlight", "music", "search for", "what's next", "weather"):
+            self.assertIn(phone, r.reply)
+        self.assertIn("set_alarm", r.data["commands"])
+        self.assertIn("web_search", r.data["commands"])
+
+    def test_device_defaults_to_android_or_pi(self):
+        old = os.environ.pop("ANDROID_DATA", None)
+        try:
+            self.assertEqual(self.engine(None).device, "pi")
+            os.environ["ANDROID_DATA"] = "/data"
+            self.assertEqual(self.engine(None).device, "phone")
+        finally:
+            os.environ.pop("ANDROID_DATA", None)
+            if old is not None:
+                os.environ["ANDROID_DATA"] = old

@@ -67,6 +67,6 @@ def handle(text, store, offset_ms, log_path, config_dir, app=None, lat=None, lon
     ident = load_identity(str(config_dir), "phone")
     here = (float(lat), float(lon)) if lat is not None and lon is not None else None
     r = jasper.Engine(_Store(store), log_path=str(log_path), now=now, settings_path=_settings_path(config_dir),
-                      device_location=here).handle_text(text)
+                      device_location=here, device="phone").handle_text(text)
     return json.dumps({"action": r.action, "reply": r.reply, "ok": r.ok, "data": r.data, "heard": r.heard,
                        "node": ident["id"], "version": jasper.__version__}, default=str)
