@@ -1,5 +1,5 @@
 """JASPER: Just Another Smart Personal Errand Robot. An offline-first assistant engine."""
 from .engine import COMMANDS, Engine, Result
 
-__version__ = "0.11.0"
+__version__ = "0.11.1"
 __all__ = ["Engine", "Result", "COMMANDS", "__version__"]

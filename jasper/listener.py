@@ -98,7 +98,7 @@ class Listener:
                  auto_install=True, speaker="auto"):
         """engine: a jasper.Engine. mic: a function returning an object with read() and close() (tests pass
         a fake); by default the first USB mic through arecord. speaker: a jasper.speaker.Speaker, None for a
-        silent host, or "auto" for one that only talks once someone picks a voice or says "talk out loud"."""
+        silent host, or "auto" for one that talks out loud until someone says "be quiet" (remembered)."""
         self.engine = engine
         self.on_event = on_event or (lambda kind, data: None)
         self.sensitivity = sensitivity if sensitivity in SENSITIVITY else "normal"
@@ -116,7 +116,8 @@ class Listener:
         if speaker == "auto":
             try:
                 from .speaker import Speaker
-                speaker = Speaker(on_status=lambda text: self._emit("status", text=text))
+                # JASPER talks out loud on the Pi, like the hub; "be quiet" turns it off and is remembered
+                speaker = Speaker(on_status=lambda text: self._emit("status", text=text), speak_default=True)
             except Exception:
                 speaker = None
         self.speaker = speaker

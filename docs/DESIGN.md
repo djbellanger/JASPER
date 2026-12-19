@@ -260,8 +260,8 @@ first few sound different. 0 is the phone's usual voice (the default). Phone ass
 a button per voice: tap to hear it. Picking one turns Speak replies on.
 
 **On the Pi (Piper voices, `jasper/speaker.py`):** used by the listener, so Field Station needs nothing new.
-Silent until a voice is picked or "talk out loud" is said (the Pi has no speaker yet). Then every answer is
-spoken through the Pi's sound output with `aplay`, and the mic is ignored while it talks. Piper (from its
+Talks out loud by default (every Pi has sound now, speaker or not); "be quiet" turns it off and is remembered,
+"talk out loud" turns it back on. Every answer is spoken through the Pi's sound output with `aplay`, and the mic is ignored while it talks. Piper (from its
 GitHub release, for the Pi's chip) and each voice (from the Piper voice library, 15 to 60 MB) download the
 first time they're needed, then work offline. No internet or no Piper: espeak-ng if it's installed, else
 silent. Choice saved in `~/.config/jasper/voice.json`.

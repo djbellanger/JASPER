@@ -109,3 +109,23 @@ class WakeTest(unittest.TestCase):
         print(f"\nwake clips: {hits} caught, {misses} missed, {falses} false wakes")
         self.assertEqual(falses, 0)
         self.assertGreater(hits, 0)
+
+
+class AutoSpeakerTest(unittest.TestCase):
+    def test_auto_speaker_talks_out_loud_by_default(self):
+        """On the Pi, Hey Jasper speaks its answers unless told "be quiet"."""
+        import jasper.speaker as speaker_mod
+        made = []
+
+        class FakeSpeaker:
+            def __init__(self, **kw):
+                made.append(kw)
+
+        real = speaker_mod.Speaker
+        speaker_mod.Speaker = FakeSpeaker
+        try:
+            lis = Listener(object(), auto_install=False)
+        finally:
+            speaker_mod.Speaker = real
+        self.assertIsInstance(lis.speaker, FakeSpeaker)
+        self.assertTrue(made[0].get("speak_default"))
