@@ -1,4 +1,4 @@
-# JASPER as the hub (spec, approved Dec 19; stage 1 built in engine v0.10.0)
+# JASPER as the hub (spec, approved Dec 19; stage 1 built in engine v0.10.0, stage 2 in v0.11.0)
 
 Goal (Dennis): JASPER is the control hub. Each app does its own job and keeps its own data. When an app or
 device connects to JASPER, JASPER can use what it can do, and the app can ask JASPER things. Saving a note by
@@ -146,6 +146,19 @@ Each connected app serves one endpoint for the hub: `POST <url>/do` with `{abili
 - Tests ask the same phrases with and without the hub and check the answers and files are the same.
 - Answers say who did the work (`"by": "field-station"` or `"jasper"`), and the hub publishes each answer,
   mic change and app change on `/v1/events`.
+
+## How stage 2 is built
+
+- `serve --hub --listen` runs Hey Jasper inside the hub. The listener sends what it heard through the
+  hub's own `/v1/handle` path (as `hub-mic`), so notes it hears are saved by Field Station like any other.
+  Wake, heard, status and answer go out on `/v1/events` with `from: hub-mic`.
+- `/v1/mic` holds pause the listener. Each reason is its own holder, so Hey Jasper OFF and a voice note
+  don't undo each other. The hub forgets holds when it restarts, so apps send them again on every connect.
+- The hub talks out loud by default (a home speaker needs a voice); "be quiet" turns it off and stays off.
+- Field Station (branch `feature/jasper-hub`): `pi/jasper_hub.py` offers the notes abilities, starts the
+  hub as a service when it isn't running (`service install --hub --listen`, or a plain process without
+  systemd), shows the hub's Hey Jasper on its screen, and holds the mic for VOICE NOTE and Hey Jasper OFF.
+  With JASPER older than 0.11 it keeps the old in-process listener.
 
 ## Build order
 

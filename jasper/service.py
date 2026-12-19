@@ -18,15 +18,15 @@ def unit_path() -> str:
     return os.path.expanduser("~/.config/systemd/user/" + UNIT)
 
 
-def unit_text(notes: str) -> str:
+def unit_text(notes: str, hub: bool = False, listen: bool = False) -> str:
     repo = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # the folder that holds jasper/
     return f"""[Unit]
-Description=JASPER node (answers apps on http://127.0.0.1:5277)
+Description=JASPER {"hub" if hub else "node"} (answers apps on http://127.0.0.1:5277)
 After=network.target
 
 [Service]
 WorkingDirectory={repo}
-ExecStart={sys.executable} -m jasper serve --notes {notes}
+ExecStart={sys.executable} -m jasper serve --notes {notes}{" --hub" if hub else ""}{" --listen" if hub and listen else ""}
 Restart=on-failure
 RestartSec=5
 
@@ -43,16 +43,18 @@ def _systemctl(*args) -> tuple:
         return False, str(e)
 
 
-def install(notes: str = "~/FieldNotes") -> bool:
+def install(notes: str = "~/FieldNotes", hub: bool = False, listen: bool = False) -> bool:
     if not shutil.which("systemctl"):
         print("No systemd here. Run `python3 -m jasper serve` yourself instead.")
         return False
     path = unit_path()
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
-        f.write(unit_text(os.path.expanduser(notes)))
+        f.write(unit_text(os.path.expanduser(notes), hub, listen))
     ok1, out1 = _systemctl("daemon-reload")
-    ok2, out2 = _systemctl("enable", "--now", UNIT)
+    ok2, out2 = _systemctl("enable", UNIT)
+    if ok2:
+        ok2, out2 = _systemctl("restart", UNIT)    # a node already running picks up the new settings
     if ok1 and ok2:
         print("JASPER is running and will start at every login. Check: python3 -m jasper service status")
         print("To also start before anyone logs in: sudo loginctl enable-linger $USER")

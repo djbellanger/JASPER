@@ -14,12 +14,13 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import __version__
-from .engine import COMMANDS, Engine
+from .engine import COMMANDS, Engine, Result
 from .hub import AppError, AppMissing, Events, HubNotes, Registry, Router
 
 PORT = 5277          # J-A-S-P on a phone keypad
 API = 1
 MAX_BODY = 64 * 1024
+MIC_APP = "hub-mic"     # the "from" of everything Hey Jasper hears on the hub
 
 
 def load_identity(config_dir: str, name: str = None) -> dict:
@@ -69,6 +70,7 @@ class Node:
         self.router = getattr(engine.notes, "router", None)
         self.events = Events()
         self.mic_holders = set()        # apps that asked the hub to let go of the mic
+        self.listener = None            # Hey Jasper, when this hub owns the mic (serve --listen)
         self._lock = threading.Lock()   # one request at a time touches the notes
 
     @property
@@ -81,10 +83,13 @@ class Node:
                "skills": [a for a, _ in COMMANDS]}
         if self.hub:
             out["abilities"] = self.registry.abilities()
+        if self.listener is not None:
+            out["listener"] = {"status": self.listener.status, "held": self.mic_held,
+                               "wake": getattr(self.listener, "wake_engine", "")}
         return out
 
-    def handle(self, body: dict) -> tuple:
-        """(status, answer) for a /v1/handle request body."""
+    def handle(self, body: dict, publish: bool = True) -> tuple:
+        """(status, answer) for a /v1/handle request body. publish: also send it to /v1/events."""
         text = body.get("text") if isinstance(body, dict) else None
         if not isinstance(text, str) or not text.strip():
             return 400, {"error": "text is missing"}
@@ -104,7 +109,8 @@ class Node:
             by = list(self.router.used) if self.router is not None else []
         ans = {"action": r.action, "reply": r.reply, "ok": r.ok, "data": r.data, "heard": r.heard,
                "node": self.identity["id"], "by": by[0] if by else "jasper"}
-        self.events.publish("answer", {"from": frm, "device": device or "", **ans})
+        if publish:
+            self.events.publish("answer", {"from": frm, "device": device or "", **ans})
         return 200, ans
 
     def state(self) -> tuple:
@@ -155,8 +161,39 @@ class Node:
         before = self.mic_held
         (self.mic_holders.add if body["hold"] else self.mic_holders.discard)(who)
         if self.mic_held != before:
+            if self.listener is not None:
+                self.listener.pause(self.mic_held)
             self.events.publish("mic", {"held": self.mic_held, "by": who})
         return 200, {"held": self.mic_held}
+
+    def listen(self, listener_class=None, **listener_args):
+        """Hey Jasper on this hub: the hub owns the mic. What it hears goes through handle() like any other
+        request (from "hub-mic"), and everything the listener does is published on /v1/events."""
+        if listener_class is None:
+            from .listener import Listener as listener_class
+        node = self
+
+        class _ThroughHub:
+            def handle_text(self, text, confidence=None):
+                _, a = node.handle({"text": text, "app": MIC_APP, "device": "pi", "confidence": confidence},
+                                   publish=False)
+                return Result(a["action"], a["reply"], a["data"], a["heard"], a["ok"])
+
+        def on_event(kind, data):
+            self.events.publish(kind, {"from": MIC_APP, **data})
+
+        if "speaker" not in listener_args:
+            # the hub is the home's voice: it talks out loud unless told "be quiet"
+            try:
+                from .speaker import Speaker
+                listener_args["speaker"] = Speaker(on_status=lambda text: on_event("status", {"text": text}),
+                                                   speak_default=True)
+            except Exception:
+                listener_args["speaker"] = None
+        self.listener = listener_class(_ThroughHub(), on_event=lambda k, d: on_event(k, d), **listener_args)
+        self.listener.pause(self.mic_held)
+        self.listener.start()
+        return self.listener
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -253,10 +290,11 @@ def _code_stamp() -> float:
 
 
 def serve(notes: str = "~/FieldNotes", port: int = PORT, config_dir: str = "~/.config/jasper", name: str = None,
-          reload: bool = True, hub: bool = False):
+          reload: bool = True, hub: bool = False, listen: bool = False):
     """Runs a node until stopped. With reload, it restarts itself when its code changes (after a git pull),
     so updating JASPER never needs the apps or the service touched. With hub, connected apps own the notes
-    and the notes folder isn't touched (docs/HUB.md)."""
+    and the notes folder isn't touched (docs/HUB.md). With listen, the hub runs Hey Jasper on this
+    device's mic."""
     import sys
     import time
     ident = load_identity(config_dir, name)
@@ -270,6 +308,12 @@ def serve(notes: str = "~/FieldNotes", port: int = PORT, config_dir: str = "~/.c
     srv = make_server(node, "127.0.0.1", port)
     t = threading.Thread(target=srv.serve_forever, daemon=True)
     t.start()
+    if listen:
+        try:
+            node.listen()
+            where += ", Hey Jasper on"
+        except Exception as e:      # no mic support here: the hub still answers apps
+            where += f", Hey Jasper failed ({e.__class__.__name__})"
     print(f"JASPER {__version__} node '{node.identity['name']}' on http://127.0.0.1:{port}  ({where})",
           flush=True)
     stamp = _code_stamp()
@@ -278,6 +322,9 @@ def serve(notes: str = "~/FieldNotes", port: int = PORT, config_dir: str = "~/.c
             time.sleep(5)
             if reload and _code_stamp() != stamp:
                 print("JASPER code changed, restarting", flush=True)
+                if node.listener is not None:
+                    node.listener.stop()
+                    node.listener.pause(True, wait=2)    # let go of the mic before the new copy starts
                 node.events.close()
                 srv.shutdown()
                 srv.server_close()

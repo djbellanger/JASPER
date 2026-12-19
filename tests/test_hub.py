@@ -186,6 +186,65 @@ class HubTest(unittest.TestCase):
         ans = got[-1]["data"]
         self.assertEqual((ans["from"], ans["reply"], ans["by"]), ("tests", "Noted.", "field-station"))
 
+    # ----- Hey Jasper on the hub
+    def test_hub_listener(self):
+        self.start_app()
+
+        class FakeListener:
+            def __init__(self, engine, on_event=None, speaker=None):
+                self.engine, self.on_event, self.speaker = engine, on_event, speaker
+                self.status, self.paused, self.started = "Listening for Hey Jasper", None, False
+
+            def start(self):
+                self.started = True
+
+            def pause(self, on, wait=1.0):
+                self.paused = on
+
+        got = []
+        q = self.node.events.subscribe()
+        lis = self.node.listen(FakeListener, speaker=None)
+        self.assertTrue(lis.started)
+        self.assertFalse(lis.paused)
+        r = lis.engine.handle_text("note buy tape")          # what the listener does after a wake
+        self.assertEqual((r.action, r.reply, r.ok), ("quick_note", "Noted.", True))
+        lis.on_event("answer", {"heard": "note buy tape", "reply": r.reply})
+        self.c.mic(True)
+        self.assertTrue(lis.paused)
+        self.c.mic(False)
+        self.assertFalse(lis.paused)
+        while not q.empty():
+            got.append(q.get_nowait())
+        self.assertEqual([e["kind"] for e in got], ["answer", "mic", "mic"])   # handle() itself doesn't publish
+        self.assertEqual(got[0]["data"]["from"], "hub-mic")
+        self.assertEqual(self.c.info()["listener"]["status"], "Listening for Hey Jasper")
+        self.assertTrue(os.path.exists(os.path.join(self.notes, r.data["file"])))
+
+    def test_hub_listener_starts_paused_if_held(self):
+        class FakeListener:
+            status = ""
+
+            def __init__(self, engine, on_event=None, speaker=None):
+                self.paused = None
+
+            def start(self):
+                pass
+
+            def pause(self, on, wait=1.0):
+                self.paused = on
+        self.c.mic(True)
+        self.assertTrue(self.node.listen(FakeListener, speaker=None).paused)
+
+    def test_app_on_connect(self):
+        calls = []
+        app = App("field-station", "Field Station", notes_abilities(self.notes), port=0, hub=self.url,
+                  on_connect=lambda: calls.append(1))
+        app.start(connect=False)
+        self.addCleanup(app.stop)
+        app.connect()
+        app.connect()
+        self.assertEqual(len(calls), 2)
+
     # ----- devices: help on the hub follows the device that asked
     def test_help_follows_the_asking_device(self):
         self.assertNotIn("call", self.c.handle("help")["data"]["commands"])

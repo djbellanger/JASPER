@@ -44,6 +44,15 @@ class SpeakerTest(unittest.TestCase):
         self.wait()
         self.assertEqual(self.ran, [])
 
+    def test_speak_by_default_until_told_quiet(self):
+        sp = Speaker(data_dir=os.path.join(self.tmp, "data"), settings=os.path.join(self.tmp, "hub.json"),
+                     run=lambda c, t: self.ran.append((c, t)) or 0, fetch=lambda u, p: None, speak_default=True)
+        self.assertTrue(sp.speak)
+        sp.handle(self.eng.handle_text("be quiet"))
+        again = Speaker(data_dir=os.path.join(self.tmp, "data"), settings=os.path.join(self.tmp, "hub.json"),
+                        run=lambda c, t: 0, fetch=lambda u, p: None, speak_default=True)
+        self.assertFalse(again.speak)      # a "be quiet" is remembered
+
     def test_use_voice_downloads_it_and_speaks_in_it(self):
         reply = self.ask("hey jasper use voice 4")
         self.assertEqual(reply, "This is voice 4, American woman, brighter.")

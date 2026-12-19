@@ -34,6 +34,15 @@ full release; without one, app builds are test pre-releases.
 - Portal border: whenever the assistant panel opens (Hey Jasper or long-press power), a glowing cyan border with a spinning amber streak runs around the whole screen. It glows brighter as you talk, spins faster while JASPER thinks, pulses while it speaks, then fades out. It runs along the very edge of the screen, behind the clock and camera, with a small ring around the front camera
 - Easter egg: "introduce yourself" (or "who are you") plays a full-screen animated introduction of J.A.S.P.E.R. over whatever app is open, or over the chat. Tap to close
 
+## Engine v0.11.0 (2026-12-19)
+
+### Added
+- The hub can run Hey Jasper itself: `python3 -m jasper serve --hub --listen`. What it hears goes through the hub like any other request, and the wake, what was heard and the answer go out on the event stream for screens
+- On the hub, JASPER talks out loud by default, so "introduce yourself" and every answer are spoken. "Be quiet" turns it off and is remembered
+- Asking the hub to let go of the mic now pauses Hey Jasper; it takes the mic back when nobody holds it
+- `python3 -m jasper service install --hub --listen` installs it as the hub; installing again restarts it with the new settings
+- Apps get a call after every connect (`on_connect`), to send things the hub forgets when it restarts
+
 ## Engine v0.10.0 (2026-12-19)
 
 ### Added

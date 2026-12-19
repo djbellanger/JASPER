@@ -31,12 +31,14 @@ class AbilityError(Exception):
 
 class App:
     def __init__(self, app: str, name: str, abilities: dict, port: int = APP_PORT, hub: str = DEFAULT_HUB,
-                 device: str = "", version: str = "", retry: float = 30.0):
-        """abilities: {"notes.create": fn, ...}; each fn(details: dict) -> dict. port 0 picks a free one."""
+                 device: str = "", version: str = "", retry: float = 30.0, on_connect=None):
+        """abilities: {"notes.create": fn, ...}; each fn(details: dict) -> dict. port 0 picks a free one.
+        on_connect: called after every successful connect (a hub that restarted forgot things like mic holds)."""
         self.app, self.name, self.abilities = app, name, dict(abilities)
         self.port, self.hub = port, hub.rstrip("/")
         self.device, self.version, self.retry = device, version, retry
         self.connected = False
+        self.on_connect = on_connect
         self._srv = None
         self._stop = threading.Event()
         self._lock = threading.Lock()   # one ability at a time, like the app's own buttons
@@ -92,6 +94,11 @@ class App:
                 self.connected = bool(json.loads(r.read().decode("utf-8")).get("ok"))
         except (urllib.error.URLError, OSError, ValueError):
             self.connected = False
+        if self.connected and self.on_connect:
+            try:
+                self.on_connect()
+            except Exception:
+                pass
         return self.connected
 
     def disconnect(self):

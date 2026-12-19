@@ -41,14 +41,15 @@ AFTER_TALK = 0.6     # seconds the mic stays ignored after speaking, so JASPER d
 
 
 class Speaker:
-    def __init__(self, on_status=None, data_dir=DATA, settings=SETTINGS, run=None, fetch=None):
-        """run(cmd, stdin_text) -> returncode and fetch(url, path) are for tests."""
+    def __init__(self, on_status=None, data_dir=DATA, settings=SETTINGS, run=None, fetch=None, speak_default=False):
+        """run(cmd, stdin_text) -> returncode and fetch(url, path) are for tests. speak_default: talk until told
+        "be quiet" (the hub, a home speaker); otherwise silent until a voice is picked or "talk out loud"."""
         self.on_status = on_status or (lambda text: None)
         self.data_dir = data_dir
         self.settings_path = settings
         self._run = run or _run
         self._fetch = fetch or _fetch
-        self.voice, self.speak = 1, False
+        self.voice, self.speak = 1, bool(speak_default)
         self._load()
         self.talking = False
         self._quiet_until = 0.0
@@ -61,7 +62,7 @@ class Speaker:
             with open(self.settings_path) as f:
                 s = json.load(f)
             self.voice = s.get("voice", 1) if s.get("voice") in VOICES else 1
-            self.speak = bool(s.get("speak", False))
+            self.speak = bool(s.get("speak", self.speak))
         except (OSError, ValueError):
             pass
 
