@@ -263,7 +263,9 @@ a button per voice: tap to hear it. Picking one turns Speak replies on.
 Talks out loud by default (every Pi has sound now, speaker or not); "be quiet" turns it off and is remembered,
 "talk out loud" turns it back on. Every answer is spoken through the Pi's sound output with `aplay`, and the mic is ignored while it talks. Piper (from its
 GitHub release, for the Pi's chip) and each voice (from the Piper voice library, 15 to 60 MB) download the
-first time they're needed, then work offline. No internet or no Piper: espeak-ng if it's installed, else
+first time they're needed, then work offline; once the first voice is there, the rest download in the
+background, so switching voices is instant later. Piper stays running with the current voice loaded and streams
+its sound to `aplay` as each sentence is ready, so speech starts about when the answer shows on screen. No internet or no Piper: espeak-ng if it's installed, else
 silent. Choice saved in `~/.config/jasper/voice.json`.
 
 | # | Voice | Sounds like |

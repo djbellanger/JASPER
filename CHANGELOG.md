@@ -34,9 +34,12 @@ full release; without one, app builds are test pre-releases.
 - Portal border: whenever the assistant panel opens (Hey Jasper or long-press power), a glowing cyan border with a spinning amber streak runs around the whole screen. It glows brighter as you talk, spins faster while JASPER thinks, pulses while it speaks, then fades out. It runs along the very edge of the screen, behind the clock and camera, with a small ring around the front camera
 - Easter egg: "introduce yourself" (or "who are you") plays a full-screen animated introduction of J.A.S.P.E.R. over whatever app is open, or over the chat. Tap to close
 
-## Engine v0.11.1 (2026-12-19)
+## Engine v0.12.0 (2026-12-19)
 
 ### Changed
+- JASPER starts talking about when his answer shows on screen. Piper stays running on the Pi with the voice already loaded, and its sound streams to the speaker sentence by sentence while it's being made, instead of loading the voice and making a whole sound file for every answer. The voice loads when JASPER starts, so the first answer is quick too
+- The mic is ignored until every bit of JASPER's answer has played, so he never hears himself, however long the answer is
+- Every voice on the Pi: once Piper and the first voice are there, the other nine download one at a time in the background (quietly; a failure just waits for the next start). "Switch to voice 9" is then instant and works offline
 - JASPER talks out loud on the Pi by default, not only on the hub: Hey Jasper started by Field Station speaks every answer too. "Be quiet" turns it off and is remembered; "talk out loud" turns it back on. A Pi that was told "be quiet" before stays quiet
 
 ## Engine v0.11.0 (2026-12-19)

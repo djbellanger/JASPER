@@ -93,3 +93,106 @@ class SpeakerTest(unittest.TestCase):
         self.ask("use voice 3")
         self.wait()
         self.assertFalse(any(c[0] == "aplay" for c, _ in self.ran))
+
+
+FAKE_PIPER = """#!/usr/bin/env python3
+import os, sys, time
+with open(os.environ["FAKE_LOG"], "a") as f:
+    f.write("start\\n")
+for line in sys.stdin:
+    with open(os.environ["FAKE_LOG"], "a") as f:
+        f.write("say " + line)
+    for _ in range(2):                       # two sentences, 0.2 s of sound each at 16 kHz
+        sys.stdout.buffer.write(b"\\0" * 6400)
+        sys.stdout.buffer.flush()
+        time.sleep(0.1)
+"""
+FAKE_APLAY = """#!/usr/bin/env python3
+import os, sys
+n = len(sys.stdin.buffer.read())
+with open(os.environ["FAKE_LOG"], "a") as f:
+    f.write("played %d\\n" % n)
+"""
+
+
+class StreamTest(unittest.TestCase):
+    """Piper stays running with the voice loaded, and its sound streams to the speaker."""
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.log = os.path.join(self.tmp, "log")
+        os.environ["FAKE_LOG"] = self.log
+        data = os.path.join(self.tmp, "data")
+        os.makedirs(os.path.join(data, "piper"))
+        os.makedirs(os.path.join(data, "voices"))
+        for path, text in ((os.path.join(data, "piper", "piper"), FAKE_PIPER),
+                           (os.path.join(self.tmp, "aplay"), FAKE_APLAY)):
+            with open(path, "w") as f:
+                f.write(text)
+            os.chmod(path, 0o755)
+        name, lang, q, _ = VOICES[1]
+        model = os.path.join(data, "voices", f"{lang}-{name}-{q}.onnx")
+        open(model, "w").close()
+        with open(model + ".json", "w") as f:
+            json.dump({"audio": {"sample_rate": 16000}}, f)
+        self.sp = Speaker(data_dir=data, settings=os.path.join(self.tmp, "voice.json"), speak_default=True,
+                          stream=True, all_voices=False, aplay=os.path.join(self.tmp, "aplay"),
+                          fetch=lambda u, p: None)
+
+    def tearDown(self):
+        self.sp._close_voice()
+
+    def lines(self):
+        with open(self.log) as f:
+            return f.read().splitlines()
+
+    def wait_quiet(self, secs=5):
+        end = time.time() + secs
+        while time.time() < end and (self.sp.busy() or not self.sp._q.empty()):
+            time.sleep(0.02)
+
+    def test_voice_is_loaded_before_the_first_answer(self):
+        for _ in range(100):
+            if os.path.exists(self.log):
+                break
+            time.sleep(0.02)
+        self.assertEqual(self.lines(), ["start"])
+
+    def test_streams_and_stays_busy_until_the_sound_has_played(self):
+        t0 = time.time()
+        self.sp.say("Now: Work. Next at 5:30: Home, eat.")
+        time.sleep(0.15)
+        self.assertTrue(self.sp.busy())         # the mic is ignored while he talks
+        self.wait_quiet()
+        self.assertGreater(time.time() - t0, 0.4)    # 0.4 s of sound, all of it covered
+        self.sp.say("Saved: Buy tape.")
+        self.wait_quiet()
+        lines = self.lines()
+        self.assertEqual(lines.count("start"), 1)    # one Piper for both answers: the voice stays loaded
+        self.assertIn("say Now: Work. Next at 5:30: Home, eat.", lines)
+        self.assertEqual(lines.count("played 12800"), 2)   # every sentence reached the speaker
+
+
+class AllVoicesTest(unittest.TestCase):
+    def test_other_voices_download_in_the_background(self):
+        tmp = tempfile.mkdtemp()
+        data = os.path.join(tmp, "data")
+        os.makedirs(os.path.join(data, "piper"))
+        open(os.path.join(data, "piper", "piper"), "w").close()
+        got = []
+
+        def fetch(url, path):
+            got.append(url)
+            with open(path, "w") as f:
+                f.write("x")
+        sp = Speaker(data_dir=data, settings=os.path.join(tmp, "voice.json"), run=lambda c, t: 0, fetch=fetch,
+                     all_voices=True)
+        self.assertEqual(sp.voices_on_hand(), 0)   # nothing until Piper and a first voice are here
+        self.assertEqual(got, [])
+        sp._voice_model(1)                         # the first voice, as the first answer would
+        sp._get_all_voices()
+        for _ in range(200):
+            if sp.voices_on_hand() == len(VOICES) and not sp._getting_all:
+                break
+            time.sleep(0.02)
+        self.assertEqual(sp.voices_on_hand(), len(VOICES))
+        self.assertEqual(len(got), 2 * len(VOICES))   # each voice and its settings, once

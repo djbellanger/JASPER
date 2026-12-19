@@ -7,6 +7,13 @@ Spec: docs/DESIGN.md, "Voices".
     sp = Speaker(on_status=print)
     reply = sp.handle(result)    # a jasper Result: swaps the voice if asked, rewrites the reply, speaks it
     sp.talking                   # True while it's speaking (the listener ignores the mic then)
+
+Quick to answer: Piper keeps running with the voice loaded, and its sound streams to the speaker sentence by
+sentence while it's being made, so JASPER starts talking about when his answer shows on screen. busy() covers
+every bit of sound sent to the speaker, so the mic is ignored until he's done.
+
+Every voice on hand: once Piper and the first voice are here, the other voices download one at a time in the
+background, so "switch to voice 9" later is instant and works offline.
 """
 import json
 import os
@@ -38,23 +45,107 @@ VOICE_URL = "https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/en/{lang
 DATA = os.path.expanduser("~/.local/share/jasper")
 SETTINGS = os.path.expanduser("~/.config/jasper/voice.json")
 AFTER_TALK = 0.6     # seconds the mic stays ignored after speaking, so JASPER doesn't hear himself
+GAP = 0.6            # silence from Piper that means the answer is finished (sentences inside it come faster)
+
+
+class _Voice:
+    """One Piper that stays running with its voice loaded. say() hands it a line of text; its sound streams
+    to aplay as each sentence is ready. end is when the last sound sent will have finished playing."""
+
+    def __init__(self, piper, model, rate, aplay="aplay"):
+        self.model, self.rate, self.aplay = model, rate, aplay
+        self.end = self.last = 0.0
+        self.player = None
+        self._lock = threading.Lock()
+        self.proc = subprocess.Popen([piper, "--model", model, "--output-raw"], stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        threading.Thread(target=self._pump, name="jasper-voice", daemon=True).start()
+
+    def alive(self):
+        return self.proc.poll() is None
+
+    def _pump(self):
+        out = self.proc.stdout
+        read = getattr(out, "read1", out.read)
+        while True:
+            data = read(4096)
+            if not data:
+                return
+            with self._lock:
+                if self.player is None or self.player.poll() is not None:
+                    self.player = subprocess.Popen([self.aplay, "-q", "-r", str(self.rate), "-f", "S16_LE", "-t",
+                                                    "raw", "-c", "1"], stdin=subprocess.PIPE,
+                                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                player = self.player
+            try:
+                player.stdin.write(data)       # blocks while the speaker catches up, so timing stays real
+                player.stdin.flush()
+            except (OSError, ValueError):
+                pass
+            now = time.time()
+            self.end = max(now, self.end) + len(data) / (2 * self.rate)
+            self.last = now
+
+    def say(self, text, first_wait=30):
+        """Speak one answer; returns when its sound has played. False if Piper gave no sound at all."""
+        start = time.time()
+        self.proc.stdin.write((" ".join(text.split()) + "\n").encode())
+        self.proc.stdin.flush()
+        got = False
+        while True:
+            time.sleep(0.03)
+            now = time.time()
+            got = got or self.last >= start
+            if got and now >= self.end and now - self.last > GAP:
+                break
+            if not got and (now - start > first_wait or not self.alive()):
+                return False
+        with self._lock:                      # let this answer's player finish; the next answer opens its own
+            player, self.player = self.player, None
+        if player:
+            try:
+                player.stdin.close()
+                player.wait(timeout=3)
+            except Exception:
+                player.kill()
+        return True
+
+    def close(self):
+        for p in (self.proc, self.player):
+            try:
+                if p:
+                    p.kill()
+            except Exception:
+                pass
 
 
 class Speaker:
-    def __init__(self, on_status=None, data_dir=DATA, settings=SETTINGS, run=None, fetch=None, speak_default=False):
+    def __init__(self, on_status=None, data_dir=DATA, settings=SETTINGS, run=None, fetch=None, speak_default=False,
+                 stream=None, aplay="aplay", all_voices=None):
         """run(cmd, stdin_text) -> returncode and fetch(url, path) are for tests. speak_default: talk until told
-        "be quiet" (the hub, a home speaker); otherwise silent until a voice is picked or "talk out loud"."""
+        "be quiet" (the hub, a home speaker); otherwise silent until a voice is picked or "talk out loud".
+        stream: keep Piper running and stream its sound. all_voices: download every voice in the background.
+        Both default to yes, unless run is a test's fake."""
         self.on_status = on_status or (lambda text: None)
         self.data_dir = data_dir
         self.settings_path = settings
         self._run = run or _run
         self._fetch = fetch or _fetch
+        self.stream = (run is None) if stream is None else stream
+        self.all_voices = (run is None) if all_voices is None else all_voices
+        self._aplay = aplay
+        self._v = None                  # the running Piper (_Voice), when streaming
+        self._dl_lock = threading.Lock()
+        self._getting_all = False
         self.voice, self.speak = 1, bool(speak_default)
         self._load()
         self.talking = False
         self._quiet_until = 0.0
         self._q = queue.Queue()
         threading.Thread(target=self._worker, name="jasper-speaker", daemon=True).start()
+        if self.speak and self.stream:
+            self._q.put((None, self.voice))     # load the voice now, so the first answer is quick too
+        self._get_all_voices()
 
     # ----- settings
     def _load(self):
@@ -75,8 +166,10 @@ class Speaker:
             pass
 
     def busy(self) -> bool:
-        """Speaking, or just finished."""
-        return self.talking or time.time() < self._quiet_until
+        """Speaking, or just finished: until every bit of sound sent to the speaker has played."""
+        now = time.time()
+        end = self._v.end if self._v else 0.0
+        return self.talking or now < self._quiet_until or now < end + AFTER_TALK
 
     # ----- answers
     def handle(self, r) -> str:
@@ -110,6 +203,12 @@ class Speaker:
     def _worker(self):
         while True:
             text, n = self._q.get()
+            if text is None:                    # warm up: start Piper if it and the voice are already here
+                try:
+                    self._warm(n)
+                except Exception:
+                    pass
+                continue
             try:
                 self._speak(text, n)
             except Exception as e:      # never take the host down
@@ -123,11 +222,77 @@ class Speaker:
         wav = os.path.join(tempfile.gettempdir(), "jasper-say.wav")
         self.talking = True
         if piper and model:
+            self._get_all_voices()
+        if piper and model and self.stream:
+            v = self._voice_for(piper, model)
+            if v and v.say(text):
+                return
+            self._close_voice()                 # it didn't work: the one-file-at-a-time way below
+        if piper and model:
             if self._run([piper, "--model", model, "--output_file", wav], text) == 0:
                 self._run(["aplay", "-q", wav], None)
                 return
         if shutil.which("espeak-ng"):
             self._run(["espeak-ng", "-v", "en-gb" if VOICES[n][1] == "en_GB" else "en-us", text], None)
+
+    def _voice_for(self, piper, model):
+        """The running Piper for this voice, started (or swapped) if needed. None if it can't run."""
+        if self._v and self._v.model == model and self._v.alive():
+            return self._v
+        self._close_voice()
+        try:
+            with open(model + ".json") as f:
+                rate = int(json.load(f).get("audio", {}).get("sample_rate", 22050))
+        except (OSError, ValueError, TypeError, AttributeError):
+            rate = 22050
+        try:
+            self._v = _Voice(piper, model, rate, self._aplay)
+        except OSError:
+            self._v = None
+        return self._v
+
+    def _close_voice(self):
+        if self._v:
+            self._v.close()
+            self._v = None
+
+    def _model_path(self, n):
+        name, lang, q, _ = VOICES[n]
+        return os.path.join(self.data_dir, "voices", f"{lang}-{name}-{q}.onnx")
+
+    def _have(self, n):
+        base = self._model_path(n)
+        return os.path.exists(base) and os.path.exists(base + ".json")
+
+    def _warm(self, n):
+        exe = os.path.join(self.data_dir, "piper", "piper")
+        if os.path.exists(exe) and self._have(n):
+            self._voice_for(exe, self._model_path(n))
+
+    def voices_on_hand(self):
+        """How many of the voices are downloaded."""
+        return sum(self._have(n) for n in VOICES)
+
+    def _get_all_voices(self):
+        """Once Piper and a voice are here, fetch the rest one at a time in the background (quietly: no status
+        messages, and a failure just waits for the next start). Only one fetcher runs."""
+        if not self.all_voices or self._getting_all:
+            return
+        if not os.path.exists(os.path.join(self.data_dir, "piper", "piper")) or not self.voices_on_hand():
+            return
+        missing = [n for n in VOICES if not self._have(n)]
+        if not missing:
+            return
+        self._getting_all = True
+
+        def work():
+            try:
+                for n in missing:
+                    if not self._have(n):
+                        self._download(n, quiet=True)
+            finally:
+                self._getting_all = False
+        threading.Thread(target=work, name="jasper-voices", daemon=True).start()
 
     def _piper(self):
         exe = os.path.join(self.data_dir, "piper", "piper")
@@ -153,23 +318,32 @@ class Speaker:
         return exe if os.path.exists(exe) else None
 
     def _voice_model(self, n):
-        name, lang, q, _ = VOICES[n]
-        base = os.path.join(self.data_dir, "voices", f"{lang}-{name}-{q}.onnx")
-        if os.path.exists(base) and os.path.exists(base + ".json"):
+        if self._have(n):
+            return self._model_path(n)
+        return self._download(n)
+
+    def _download(self, n, quiet=False):
+        """Fetch voice n (model and its settings). Returns its path, or None."""
+        with self._dl_lock:                   # the background fetcher and an answer never fetch the same voice
+            base = self._model_path(n)
+            if self._have(n):
+                return base
+            name, lang, q, _ = VOICES[n]
+            if not quiet:
+                self.on_status(f"Getting voice {n}, one moment...")
+            url = VOICE_URL.format(lang=lang, name=name, q=q)
+            try:
+                os.makedirs(os.path.dirname(base), exist_ok=True)
+                self._fetch(url + ".json", base + ".json")
+                self._fetch(url, base)
+            except Exception:
+                for p in (base, base + ".json"):
+                    if os.path.exists(p):
+                        os.remove(p)
+                if not quiet:
+                    self.on_status(f"Couldn't get voice {n}. Check the internet.")
+                return None
             return base
-        self.on_status(f"Getting voice {n}, one moment...")
-        url = VOICE_URL.format(lang=lang, name=name, q=q)
-        try:
-            os.makedirs(os.path.dirname(base), exist_ok=True)
-            self._fetch(url + ".json", base + ".json")
-            self._fetch(url, base)
-        except Exception:
-            for p in (base, base + ".json"):
-                if os.path.exists(p):
-                    os.remove(p)
-            self.on_status(f"Couldn't get voice {n}. Check the internet.")
-            return None
-        return base
 
 
 def _run(cmd, stdin_text):
