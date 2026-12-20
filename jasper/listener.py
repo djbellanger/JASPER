@@ -39,8 +39,12 @@ CHUNK = RATE // 10                       # 0.1 s of samples
 MODELS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "models", "kws")
 VOSK_MODEL = os.path.expanduser("~/models/vosk-model-small-en-us-0.15")
 WAKE_TEXT = ("hey jasper", "okay jasper", "ok jasper", "hi jasper")
-COMMAND_MAX = 8.0                        # seconds to listen after a wake
+COMMAND_MAX = 15.0                       # seconds to listen after a wake, at most
 COMMAND_QUIET = 4.0                      # give up if nothing is said for this long
+END_QUIET = 0.8                          # quiet this long after the last word: the command is done
+END_QUIET_MID = 2.5                      # ...unless it stopped mid-phrase ("set my location to"): wait for the rest
+MID_PHRASE = {"to", "for", "at", "in", "on", "of", "about", "with", "the", "a", "an", "my", "and", "is", "set",
+              "add", "note", "remind", "me", "called", "named", "say", "from", "until", "by", "into", "it's"}
 COOLDOWN = 3.0
 VOICE_WAIT = 3.0                         # longest the answer's words wait for JASPER's voice to start
 # Sensitivity: keyword spotter {boost score, threshold}. Same values as the phone.
@@ -283,7 +287,7 @@ class Listener:
             rec.AcceptWaveform(raw)
         start = time.time()
         last_words = start
-        text = ""
+        parts, partial = [], ""         # Vosk ends a piece at every short pause; the command is all the pieces
         while self._alive and not self._paused:
             raw = mic.read()
             if not raw:
@@ -291,20 +295,32 @@ class Listener:
                 mic = None
                 break
             self.level = _level(_floats(raw))
-            if rec.AcceptWaveform(raw):
-                text = json.loads(rec.Result()).get("text", "")
-                if _strip_wake(text):
-                    break
-                text = ""
-            else:
-                partial = json.loads(rec.PartialResult()).get("partial", "")
-                if _strip_wake(partial):
-                    last_words = time.time()
-                    self._emit("heard", text=_strip_wake(partial))
             now = time.time()
-            if now - start > COMMAND_MAX or now - last_words > COMMAND_QUIET:
-                text = json.loads(rec.FinalResult()).get("text", "")
+            if rec.AcceptWaveform(raw):
+                piece = json.loads(rec.Result()).get("text", "")
+                partial = ""
+                if piece and _strip_wake(" ".join(parts + [piece])):
+                    parts.append(piece)
+                    last_words = now
+            else:
+                p = json.loads(rec.PartialResult()).get("partial", "")
+                if p != partial:
+                    partial = p
+                    if _strip_wake(" ".join(parts + [p])):
+                        last_words = now
+                        self._emit("heard", text=_strip_wake(" ".join(parts + [p])))
+            so_far = _strip_wake(" ".join(parts + [partial]))
+            if not so_far:
+                if now - start > COMMAND_QUIET:
+                    break
+            elif now - last_words > (END_QUIET_MID if so_far.split()[-1] in MID_PHRASE else END_QUIET):
                 break
+            if now - start > COMMAND_MAX:
+                break
+        last = json.loads(rec.FinalResult()).get("text", "")
+        if last:
+            parts.append(last)
+        text = " ".join(parts)
         said = _strip_wake(text)
         if not said:
             self._emit("nothing")

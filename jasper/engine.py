@@ -117,12 +117,41 @@ def _match(text: str):
                 if best is None or len(p) > len(best[1]):
                     best = (action, p)
     if not best:
-        return None, text
+        return _near_match(text)
     subject = text[len(best[1]):].strip()
     for filler in ("about ", "for ", "called ", "on ", "that ", "with ", "the "):   # "close loop for the car" -> "car"
         while subject.startswith(filler):
             subject = subject[len(filler):]
     return best[0], subject
+
+
+_LOCATION = re.compile(r"^(?:[\w']+ ){0,2}locations? (?:to|in|is|as|at|for) (.+)$")
+
+
+def _near_match(text: str):
+    """When nothing matches exactly, allow for a misheard first word: speech-to-text often gets it wrong
+    ("that my location to boise" for "set my location to boise"). A command of three or more words matches when
+    everything after its first word does. "... location to <place>" is always setting the location."""
+    m = _LOCATION.match(text)
+    if m:
+        return "set_location", m.group(1).strip()
+    words = text.split()
+    if len(words) < 3:
+        return None, text
+    tail = " ".join(words[1:])
+    best = None
+    for action, phrases in COMMANDS:
+        for p in phrases:
+            pw = p.split()
+            if len(pw) < 3:
+                continue
+            rest = " ".join(pw[1:])
+            if tail == rest or tail.startswith(rest + " "):
+                if best is None or len(rest) > len(best[1]):
+                    best = (action, rest)
+    if not best:
+        return None, text
+    return best[0], tail[len(best[1]):].strip()
 
 
 _HOURS = {w: i for i, w in enumerate("zero one two three four five six seven eight nine ten eleven twelve".split())}

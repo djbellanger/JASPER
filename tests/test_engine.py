@@ -350,3 +350,19 @@ class HelpTest(unittest.TestCase):
             os.environ.pop("ANDROID_DATA", None)
             if old is not None:
                 os.environ["ANDROID_DATA"] = old
+
+
+class MisheardTest(unittest.TestCase):
+    """Speech-to-text often gets the first word wrong; the command still counts."""
+    def test_misheard_first_word(self):
+        from jasper.engine import _match
+        for said, place in (("that my location to salt lake city utah", "salt lake city utah"),
+                            ("semi location to boise idaho", "boise idaho"),
+                            ("set my locations in salt lake city", "salt lake city"),
+                            ("set my location to salt lake city utah", "salt lake city utah")):
+            self.assertEqual(_match(said), ("set_location", place), said)
+
+    def test_ordinary_words_arent_taken_for_commands(self):
+        from jasper.engine import _match
+        for said in ("buy milk", "the location of the meeting is room four", "conveyor belt is squealing"):
+            self.assertEqual(_match(said)[0], None, said)

@@ -36,6 +36,12 @@ full release; without one, app builds are test pre-releases.
 - Portal border: whenever the assistant panel opens (Hey Jasper or long-press power), a glowing cyan border with a spinning amber streak runs around the whole screen. It glows brighter as you talk, spins faster while JASPER thinks, pulses while it speaks, then fades out. It runs along the very edge of the screen, behind the clock and camera, with a small ring around the front camera
 - Easter egg: "introduce yourself" (or "who are you") plays a full-screen animated introduction of J.A.S.P.E.R. over whatever app is open, or over the chat. Tap to close
 
+## Engine v0.15.0 (2026-12-20)
+
+### Fixed
+- On the Pi, JASPER stopped listening at the first short pause, so "set my location to... Salt Lake City, Utah" reached him as just "set my location to". He now listens until you've been quiet for 0.8 s, or 2.5 s when you stop mid-phrase (on "to", "for", "at"...), up to 15 s for a long command
+- A misheard first word no longer loses the command: "that my location to Boise" or "semi location to Boise" still sets the location
+
 ## Engine v0.14.0 (2026-12-19)
 
 ### Changed

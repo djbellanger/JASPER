@@ -211,7 +211,8 @@ runs inside it instead of as a program of its own.
   on the Pi (`~/models/vosk-model-small-en-us-0.15`), runs the engine on the FieldNotes folder and reports
   events: `status`, `wake`, `heard` (words so far), `answer` (heard, reply, action, data) and `nothing`.
   "Hey Jasper, what's next" works in one breath: the last half second before the wake goes in too.
-  Up to 8 seconds for a command, done after 4 quiet seconds.
+  Up to 15 seconds for a command. A short pause doesn't end it: it's done 0.8 s after the last word, or 2.5 s
+  when it stops mid-phrase ("set my location to..."), and gives up after 4 quiet seconds with nothing said.
 - First start: if sherpa-onnx isn't installed it installs it for this user in the background (about
   30 MB) and uses Vosk to hear "Hey Jasper" until the next start. Vosk is looser, so the next start is
   better.

@@ -190,3 +190,67 @@ class VoiceWithTextTest(unittest.TestCase):
         self.assertEqual(len(got), 1)
         time.sleep(0.3)
         self.assertEqual(len([1 for _, k, _ in events if k == "answer"]), 1)   # only once
+
+
+class WholeCommandTest(unittest.TestCase):
+    """A short pause doesn't end the command: "set my location to ... salt lake city utah" is heard whole."""
+    class ScriptedRec:
+        """Plays a script, one step per 0.05 s of audio: ("p", text) a partial, ("f", text) a finished piece."""
+        def __init__(self, script):
+            self.script, self.i, self.cur = script, -1, ("p", "")
+
+        def AcceptWaveform(self, raw):
+            self.i += 1
+            self.cur = self.script[self.i] if self.i < len(self.script) else ("p", "")
+            return self.cur[0] == "f"
+
+        def Result(self):
+            return '{"text": "%s"}' % self.cur[1]
+
+        def PartialResult(self):
+            return '{"partial": "%s"}' % (self.cur[1] if self.cur[0] == "p" else "")
+
+        def FinalResult(self):
+            return '{"text": ""}'
+
+    class SlowMic:
+        def read(self):
+            time.sleep(0.05)
+            return b"\0" * 3200
+
+        def close(self):
+            pass
+
+    def hear(self, script):
+        eng = FakeEngine()
+        lis = Listener(eng, on_event=lambda k, d: None, speaker=None, mic=lambda: None)
+        lis._alive = True
+        lis._new_vosk = lambda: self.ScriptedRec(script)
+        old = listener.END_QUIET, listener.END_QUIET_MID
+        listener.END_QUIET, listener.END_QUIET_MID = 0.3, 1.0
+        try:
+            t0 = time.time()
+            lis._command(self.SlowMic(), [])
+            return eng.asked, time.time() - t0
+        finally:
+            listener.END_QUIET, listener.END_QUIET_MID = old
+
+    def test_a_pause_mid_phrase_waits_for_the_rest(self):
+        script = ([("p", "set my")] * 4 + [("f", "set my location to")] + [("p", "")] * 12     # a 0.6 s breath
+                  + [("p", "salt lake")] * 4 + [("f", "salt lake city utah")])
+        asked, _ = self.hear(script)
+        self.assertEqual(asked, ["set my location to salt lake city utah"])
+
+    def test_a_finished_command_ends_soon_after_the_last_word(self):
+        asked, took = self.hear([("p", "what time")] * 4 + [("f", "what time is it")])
+        self.assertEqual(asked, ["what time is it"])
+        self.assertLess(took, 0.25 + 0.3 + 0.3)      # speech, then the short quiet, not the long one
+
+    def test_nothing_said_gives_up(self):
+        old = listener.COMMAND_QUIET
+        listener.COMMAND_QUIET = 0.3
+        try:
+            asked, _ = self.hear([])
+        finally:
+            listener.COMMAND_QUIET = old
+        self.assertEqual(asked, [])
