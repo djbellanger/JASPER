@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Watch" parent="@android:style/Theme.DeviceDefault">
+        <item name="android:windowBackground">@color/j_bg</item>
+    </style>
+    <color name="j_bg">#0B1220</color>
+</resources>

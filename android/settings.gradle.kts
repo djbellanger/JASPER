@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "JASPER"
 include(":app")
+include(":wear")

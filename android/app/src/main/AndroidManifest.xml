@@ -65,6 +65,16 @@
             android:grantUriPermissions="true" />
 
         <!-- The phone's assistant: Settings > Apps > Default apps > Digital assistant app -->
+        <!-- JASPER on the watch: the watch sends what it heard, the engine here answers -->
+        <service
+            android:name=".WatchService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data android:scheme="wear" android:host="*" android:path="/jasper/ask" />
+            </intent-filter>
+        </service>
+
         <service
             android:name=".VoiceService"
             android:label="JASPER"

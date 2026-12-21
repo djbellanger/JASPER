@@ -4,9 +4,17 @@ Engine and node versions are in `jasper/__init__.py`. The phone app's version is
 `android/app/build.gradle.kts`. A section called `## Android vX.Y.Z (date)` here makes the next app build a
 full release; without one, app builds are test pre-releases.
 
+## Watch: unreleased (v0.1.0)
+
+### Added
+- JASPER on the watch, instead of Bixby or Gemini: set the watch's Home key double press to open JASPER, and he starts listening straight away (no "Hey Jasper"). The JASPER app on the phone answers; the answer shows and is spoken on the watch. Timers, alarms and calls happen on the watch
+- Updates come from the phone app (menu, Update watch): the watch installs them itself, or asks for one tap
+
 ## Android: unreleased (v0.1.0)
 
 ### Added
+- Answers JASPER's watch app: what you say to the watch is answered here and sent back
+- **Update watch** in the menu, under Update app: checks for a newer JASPER watch app and sends it to the watch
 - JASPER's words and voice arrive together on the phone too: in the panel and the chat, a spoken answer shows as the voice starts. The picked voice is loaded ahead, and a long first sentence starts from its first comma, so the voice comes sooner
 - JASPER's voices on the phone are the same ten Piper voices as on the Pi, so voice 9 sounds the same everywhere. Each downloads once when first needed (about 65 MB) and then works offline; the phone's usual voice speaks until it's here. A pick on the phone or any Pi is followed by all of them (synced through the notes folder). Voice 0 is still the phone's usual voice
 - JASPER phone app, separate from Field Station. Type or tap **Talk to JASPER**; answers show as a chat and are spoken out loud (**Speak replies** ON/OFF)

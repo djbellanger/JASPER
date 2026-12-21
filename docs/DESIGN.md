@@ -197,6 +197,28 @@ animated introduction on the device that heard it, if it has a screen, over what
   `intro.html` carries a copy of its SVG (a test checks they match) and the Pi draws the same shapes.
 - Pi: Field Station shows it full screen (`jasper/screen.py`, see JASPER on the Pi).
 
+## JASPER on the watch (decided Dec 21)
+
+JASPER instead of Bixby or Gemini on the watch (a Galaxy Watch4 Classic), with no "Hey Jasper" listening all
+day: a watch button opens him. On a Galaxy Watch the Home key's **double press** can open any app
+(Settings, Advanced features, Customize keys); press and hold only offers Bixby, Gemini or the power menu.
+
+- **The watch app** (`android/wear`, app id `com.djbellanger.jasper`, the same id and signing key as the phone
+  app, or the two can't talk). Opening it starts listening at once with the watch's own speech typing. Pressing
+  the button again asks a new question; tapping the circle does too.
+- **The phone answers.** The watch sends what it heard to the phone (`/jasper/ask`, `{id, text}`); the JASPER
+  app's engine answers (`WatchService`) and sends it back (`/jasper/answer`, `{id, answer, open}`). If the
+  phone can't be reached or doesn't answer in 30 s, the watch says so.
+- **Shown and said on the watch**, with the watch's own voice, the words appearing as the voice starts (at most
+  3 s late). "Be quiet" / Speak replies on the phone quiets the watch too.
+- **Timers, alarms and calls happen on the watch:** the phone runs its usual actions but starts nothing itself;
+  a timer, alarm or call it would have started is passed over (`open`) and the watch starts it. Opening phone
+  apps from the watch isn't possible: JASPER says so. Web searches give the engine's short answer.
+- **Updates from the phone:** the phone app's menu has **Update watch** under Update app. Watch builds are their
+  own releases (`watch-v*`); the phone downloads one and streams it to the watch, which installs it itself or
+  asks for one tap (the same way as Field Station's watch app). The first install needs a computer (adb).
+- Later: JASPER's own Piper voice on the watch (the phone would make the sound and stream it over).
+
 ## JASPER on the Pi (decided Dec 14)
 
 Hands-free on the Pi: "Hey Jasper, what's next" and the answer shows on the Pi's screen. The Pi has no

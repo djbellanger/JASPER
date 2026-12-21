@@ -21,6 +21,8 @@ jobs:
         working-directory: android
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the watch publish step compares android/wear with the last watch release's tag
 
       - uses: actions/setup-java@v4
         with:
@@ -59,13 +61,35 @@ jobs:
           JASPER_KEY_PASSWORD: ${{ secrets.JASPER_KEY_PASSWORD }}
         run: gradle assembleDebug --no-daemon --stacktrace
 
-      - name: Name the APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk ../JASPER.apk
+      - name: Name the APKs
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk ../JASPER.apk
+          cp wear/build/outputs/apk/debug/wear-debug.apk ../JASPER-watch.apk
+
+      # The watch and phone only talk when both apps have the same app id and signing key
+      - name: Check the phone and watch apps match
+        working-directory: .
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          for f in JASPER.apk JASPER-watch.apk; do
+            "$BT/aapt2" dump badging "$f" | grep -oP "^package: name='\K[^']+" > "$f.pkg"
+            "$BT/apksigner" verify --print-certs "$f" | grep -m1 'SHA-256 digest' > "$f.cert"
+            echo "$f: $(cat "$f.pkg") / $(cat "$f.cert")"
+          done
+          cmp JASPER.apk.pkg JASPER-watch.apk.pkg
+          cmp JASPER.apk.cert JASPER-watch.apk.cert
+          grep -qx com.djbellanger.jasper JASPER.apk.pkg
 
       - uses: actions/upload-artifact@v4
         with:
           name: JASPER-apk
           path: JASPER.apk
+
+      # The watch APK is never attached to an android-v* release: the phone's updater takes the first .apk there
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JASPER-watch-apk
+          path: JASPER-watch.apk
 
       - name: Publish (full release when the changelog has this version, otherwise a test pre-release)
         if: env.SIGNED == '1'
@@ -82,4 +106,28 @@ jobs:
             gh release create "android-v$VER-dev.${{ github.run_number }}" JASPER.apk --prerelease \
               --title "JASPER Android $VER test build ${{ github.run_number }}" \
               --notes "Test build for $VER. Not a final release. Tap JASPER.apk to install over your current JASPER app."
+          fi
+
+      # Watch builds are their own releases, watch-v*. The phone app's Update watch finds them and sends them to
+      # the watch. Only when android/wear changed since the last watch release, so a phone-only change doesn't
+      # offer the watch a "new" build that is the same app.
+      - name: Publish the watch app (full release when the changelog has this version, otherwise a test pre-release)
+        if: env.SIGNED == '1'
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VER=$(grep -oP 'versionName = "\K[^"]+' android/wear/build.gradle.kts)
+          LAST=$(gh release list --limit 100 --json tagName --jq '[.[].tagName | select(startswith("watch-v"))][0] // ""')
+          if [ -n "$LAST" ] && git diff --quiet "$LAST" HEAD -- android/wear/ 2>/dev/null; then
+            echo "android/wear unchanged since $LAST: no watch release"; exit 0
+          fi
+          NOTES=$(awk -v h="## Watch v$VER " 'index($0,h)==1{f=1;next} /^## /{f=0} f' CHANGELOG.md)
+          if [ -n "$NOTES" ] && ! gh release view "watch-v$VER" >/dev/null 2>&1; then
+            gh release create "watch-v$VER" JASPER-watch.apk --latest=false \
+              --title "JASPER watch v$VER" --notes "$NOTES"
+          else
+            gh release create "watch-v$VER-dev.${{ github.run_number }}" JASPER-watch.apk --prerelease --latest=false \
+              --title "JASPER watch $VER test build ${{ github.run_number }}" \
+              --notes "Test build of the watch app. Send it to the watch from the phone app: menu, Update watch."
           fi

@@ -21,7 +21,7 @@ import java.util.regex.Pattern;
 
 /** Finds the newest JASPER app build on GitHub Releases and downloads it. Test builds count; the early preview builds (other signing keys) are skipped. */
 class Updater {
-    static final String RELEASES = "https://api.github.com/repos/djbellanger/JASPER/releases?per_page=30";
+    static final String RELEASES = "https://api.github.com/repos/djbellanger/JASPER/releases?per_page=60";   // phone and watch
     static final Pattern TAG = Pattern.compile("^android-v(\\d+)\\.(\\d+)\\.(\\d+)(?:-dev\\.(\\d+))?$");
 
     interface Progress { void update(int percent); }
@@ -155,9 +155,13 @@ class Updater {
 
     /** Downloads the APK into the cache, following GitHub's redirect to its file host. */
     static File download(Context c, String url, Progress progress) throws Exception {
+        return download(url, apkFile(c), progress);
+    }
+
+    /** Downloads a JASPER release file to f (the watch app's updates use this too). */
+    static File download(String url, File f, Progress progress) throws Exception {
         if (!url.startsWith("https://github.com/djbellanger/JASPER/releases/download/"))
             throw new Exception("Not a JASPER download");
-        File f = apkFile(c);
         File part = new File(f.getPath() + ".part");
         HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
         h.setConnectTimeout(10000);

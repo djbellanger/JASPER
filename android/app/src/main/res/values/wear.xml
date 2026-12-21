@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The JASPER watch app looks for a phone with this, to send what it heard -->
+    <string-array name="android_wear_capabilities" translatable="false">
+        <item>jasper_phone</item>
+    </string-array>
+</resources>

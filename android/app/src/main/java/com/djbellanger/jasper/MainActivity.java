@@ -404,6 +404,29 @@ public class MainActivity extends Activity {
             }).start();
         }
 
+        // ----- the watch app: answers come back through window.onWatch* because they block
+
+        @JavascriptInterface public void watchState() {
+            new Thread(() -> js("window.onWatchState && onWatchState(" + WatchUpdate.state(MainActivity.this) + ")")).start();
+        }
+
+        @JavascriptInterface public void watchCheck() {
+            new Thread(() -> js("window.onWatchInfo && onWatchInfo(" + WatchUpdate.check(MainActivity.this, true) + ")")).start();
+        }
+
+        /** Downloads the watch APK and streams it to the watch: onWatchProgress(phase, percent), then onWatchSent(). */
+        @JavascriptInterface public void watchSend(String url) {
+            new Thread(() -> {
+                try {
+                    WatchUpdate.send(MainActivity.this, url, (phase, p) ->
+                            js("window.onWatchProgress && onWatchProgress(" + JSONObject.quote(phase) + "," + p + ")"));
+                    js("window.onWatchSent && onWatchSent()");
+                } catch (Exception e) {
+                    js("window.onWatchError && onWatchError(" + JSONObject.quote(Updater.friendly(e)) + ")");
+                }
+            }).start();
+        }
+
         @JavascriptInterface public void toast(String msg) {
             runOnUiThread(() -> Toast.makeText(MainActivity.this, msg, Toast.LENGTH_SHORT).show());
         }

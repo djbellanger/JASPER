@@ -194,6 +194,7 @@ h2{font-size:22px;font-weight:600;margin:8px 0 4px}
   <button class="item" id="s-assist"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Phone assistant<small id="s-assist-s"></small></button>
   <button class="item" id="s-folder"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>Notes folder<small id="s-folder-s"></small></button>
   <button class="item" id="s-updates"><svg viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Update app<small id="s-upd-s"></small></button>
+  <button class="item" id="s-watch"><svg viewBox="0 0 24 24"><rect x="7" y="6" width="10" height="12" rx="3"/><path d="M9 6l1-3h4l1 3M9 18l1 3h4l1-3M12 10v3"/></svg>Update watch<small id="s-watch-s"></small></button>
   <span class="grow"></span>
   <div class="ver" id="ver"></div>
 </nav>
@@ -347,6 +348,7 @@ $("#s-cc").onclick = () => J.toast("Command center comes later: one screen for e
 $("#s-assist").onclick = () => show("assist");
 $("#s-folder").onclick = () => { closeMenu(); J.pickFolder() };
 $("#s-updates").onclick = () => { closeMenu(); checkUpdate() };
+$("#s-watch").onclick = () => { closeMenu(); checkWatch() };
 
 // ----- update (for quick testing; goes away once JASPER is finished)
 let updUrl = "";
@@ -368,10 +370,42 @@ window.onUpdateProgress = p => {
 };
 window.onUpdateReady = () => upd(`<b>Installer opened</b><p>Tap Update there. If it says the app isn't compatible, this phone has a preview build: uninstall JASPER once, then install the new one.</p><div class="row"><button class="btn ghost" data-upd="close">OK</button></div>`);
 window.onUpdateError = m => upd(`<b>Update didn't finish</b><p>${esc(m)}</p><div class="row"><button class="btn ghost" data-upd="close">OK</button></div>`);
+// ----- the watch app: the phone downloads it and sends it to the watch, which installs it
+let watchUrl = "", watchPoll = 0;
+const okBtn = `<div class="row"><button class="btn ghost" data-upd="close">OK</button></div>`;
+function checkWatch() {
+  if (!J.watchCheck) { J.openReleases(); return }
+  upd(`<b>Checking the watch...</b>`);
+  J.watchCheck();
+}
+window.onWatchInfo = r => {
+  if (r.error) { upd(`<b>Watch</b><p>${esc(r.error)}</p>${okBtn}`); return }
+  if (!r.available) { upd(`<b>The watch is up to date</b><p>JASPER watch ${esc(r.current)}</p>${okBtn}`); return }
+  watchUrl = r.url;
+  upd(`<b>JASPER watch ${esc(r.version)} is ready</b><p>On the watch now: ${esc(r.current)}</p><p>${esc(r.notes || "")}</p><div class="row"><button class="btn" data-upd="watch">Send to watch</button><button class="btn ghost" data-upd="close">Later</button></div>`);
+};
+window.onWatchProgress = (phase, p) => {
+  const title = phase === "send" ? "Sending to the watch..." : "Downloading...";
+  if (!$("#upd .barwrap") || $("#upd b").textContent !== title) upd(`<b>${title}</b><div class="barwrap"><i></i></div>`);
+  $("#upd .barwrap i").style.width = p + "%";
+};
+window.onWatchSent = () => {
+  upd(`<b>On the watch</b><p id="watch-msg">It installs itself, or asks for one tap on the watch.</p>${okBtn}`);
+  clearInterval(watchPoll);
+  let n = 0;
+  watchPoll = setInterval(() => { if (++n > 45 || !$("#watch-msg")) clearInterval(watchPoll); else J.watchState() }, 2000);
+};
+window.onWatchState = s => {
+  const m = $("#watch-msg");
+  if (m && s.msg) m.textContent = s.msg;
+  if (s.state === "installed" || s.state === "error") clearInterval(watchPoll);
+};
+window.onWatchError = m => upd(`<b>The watch didn't update</b><p>${esc(m)}</p>${okBtn}`);
 document.addEventListener("click", e => {
   const u = e.target.closest("[data-upd]");
   if (!u) return;
   if (u.dataset.upd === "go") { upd(`<b>Downloading...</b><div class="barwrap"><i></i></div>`); J.downloadUpdate(updUrl) }
+  else if (u.dataset.upd === "watch") { upd(`<b>Downloading...</b><div class="barwrap"><i></i></div>`); J.watchSend(watchUrl) }
   else upd("");
 });
 // Swipe from the left edge to open, swipe left to close
