@@ -216,7 +216,7 @@ day: a watch button opens him. On a Galaxy Watch the Home key's **double press**
   apps from the watch isn't possible: JASPER says so. Web searches give the engine's short answer.
 - **Updates from the phone:** the phone app's menu has **Update watch** under Update app. Watch builds are their
   own releases (`watch-v*`); the phone downloads one and streams it to the watch, which installs it itself or
-  asks for one tap (the same way as Field Station's watch app). The first install needs a computer (adb).
+  asks for one tap (the same way as Field Station's watch app). The first install goes through the Field Station phone app: Setup > Watch > **Install JASPER on the watch** sends the newest `watch-v*` build to the Field Station watch app, which checks the JASPER signing key and asks for one tap. No computer needed.
 - Later: JASPER's own Piper voice on the watch (the phone would make the sound and stream it over).
 
 ## JASPER on the Pi (decided Dec 14)

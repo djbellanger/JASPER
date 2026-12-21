@@ -9,6 +9,7 @@ full release; without one, app builds are test pre-releases.
 ### Added
 - JASPER on the watch, instead of Bixby or Gemini: set the watch's Home key double press to open JASPER, and he starts listening straight away (no "Hey Jasper"). The JASPER app on the phone answers; the answer shows and is spoken on the watch. Timers, alarms and calls happen on the watch
 - Updates come from the phone app (menu, Update watch): the watch installs them itself, or asks for one tap
+- First install with no computer: in the Field Station phone app, Setup > Watch > **Install JASPER on the watch**, then tap Install on the watch
 
 ## Android: unreleased (v0.1.0)
 
