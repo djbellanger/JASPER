@@ -180,6 +180,9 @@ class Node:
                 return Result(a["action"], a["reply"], a["data"], a["heard"], a["ok"])
 
         def on_event(kind, data):
+            if kind == "answer":     # screens skip their own answer chime when JASPER says the answer out loud
+                sp = getattr(self.listener, "speaker", None)
+                data = {**data, "spoken": bool(getattr(sp, "speak", False))}
             self.events.publish(kind, {"from": MIC_APP, **data})
 
         if "speaker" not in listener_args:

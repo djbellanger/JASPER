@@ -217,6 +217,7 @@ class HubTest(unittest.TestCase):
             got.append(q.get_nowait())
         self.assertEqual([e["kind"] for e in got], ["answer", "mic", "mic"])   # handle() itself doesn't publish
         self.assertEqual(got[0]["data"]["from"], "hub-mic")
+        self.assertFalse(got[0]["data"]["spoken"])          # no speaker: nothing was said out loud
         self.assertEqual(self.c.info()["listener"]["status"], "Listening for Hey Jasper")
         self.assertTrue(os.path.exists(os.path.join(self.notes, r.data["file"])))
 
